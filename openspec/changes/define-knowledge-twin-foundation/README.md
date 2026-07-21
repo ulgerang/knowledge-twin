@@ -1,6 +1,6 @@
 # Define Knowledge Twin Foundation
 
-Status: Draft
+Status: Implemented and validated
 
 This change defines the initial normative behavior for the domain-neutral Knowledge Twin kernel, Domain Pack protocol, and bounded hybrid query contract.
 
@@ -16,4 +16,8 @@ This change defines the initial normative behavior for the domain-neutral Knowle
 
 ## Implementation Boundary
 
-This change does not assert that proposed packages or APIs already exist. It authorizes a staged implementation after review; Phase 1 must record the implementation language and PostgreSQL stack before scaffolding.
+The staged implementation now exists in `twin-core`,
+`twin-storage-postgres`, `twin-domain-sdk`, and `twin-query`, with reference
+Pack fixtures under `examples/domain-packs/`. Decision 0003 records the Rust
+and PostgreSQL stack. A network API and specialized/vector projections remain
+outside foundation acceptance.

@@ -1,0 +1,32 @@
+[Unit]
+Description=Knowledge Twin PostgreSQL 17 (dedicated, loopback-only)
+Documentation=file:///opt/knowledge-twin/OPERATIONS.md
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/knowledge-twin/env
+
+# Remove any stale container instance before starting (safe: named, not glob).
+ExecStartPre=-/usr/bin/docker rm -f knowledge-twin-postgres
+
+ExecStart=/usr/bin/docker run \
+  --name knowledge-twin-postgres \
+  --health-cmd "pg_isready -U ${KT_PG_USER}" \
+  --health-interval=5s \
+  --health-timeout=3s \
+  --health-retries=10 \
+  -p 127.0.0.1:55432:5432 \
+  -v /opt/knowledge-twin/pgdata:/var/lib/postgresql/data \
+  -e POSTGRES_USER=${KT_PG_USER} \
+  -e POSTGRES_PASSWORD=${KT_PG_PASSWORD} \
+  -e POSTGRES_DB=${KT_PG_DB} \
+  postgres:17-alpine
+
+ExecStop=/usr/bin/docker stop knowledge-twin-postgres
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

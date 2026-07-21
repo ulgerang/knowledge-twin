@@ -28,7 +28,7 @@ Before planning or implementation:
 7. Read docs/acceptance/knowledge-twin-foundation.feature.md.
 8. Inspect existing code and tests if they exist.
 
-The repository currently contains documentation only. Never report proposed paths as implemented code.
+The repository contains implemented Rust code through Phase 4. All paths referenced below are implemented unless explicitly marked as deferred or proposed.
 
 ## 3. Authority Order
 

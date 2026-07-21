@@ -1,8 +1,8 @@
 # Knowledge Twin
 
-Status: Documentation bootstrap
+Status: Foundation complete; loopback service installed and validated
 
-Knowledge Twin is a proposed domain-neutral, queryable digital twin for entities, state transitions, recursive scopes, versioned relationships, and provenance-backed retrieval.
+Knowledge Twin is a domain-neutral, queryable digital twin for entities, state transitions, recursive scopes, versioned relationships, and provenance-backed retrieval.
 
 ## Product Boundary
 
@@ -18,7 +18,23 @@ See docs/decisions/0001-new-product-boundary.md and docs/decisions/0002-postgres
 
 ## Current State
 
-Only contracts and implementation guidance exist. No runtime code, database schema, API, or package layout has been implemented yet. Paths under Proposed Code Layout are proposals, not existing modules.
+The Rust 2024 workspace implements the domain-neutral kernel, PostgreSQL 17
+canonical store, public Domain Pack SDK, and structured hybrid-query protocol.
+Checked-in coding and fiction Packs pass through the same public append API and
+prove historical state, recursive containment, assertion lifecycle,
+cross-profile isolation, and explicit provenance-bound bridge relations.
+
+PostgreSQL executes exact, tag, FTS, and bounded graph lanes with deterministic
+fusion, explanations, permission-first hard filters, final canonical
+revalidation, and Fast, Fresh, and AsOf consistency outcomes. A loopback-only
+HTTP API now exposes health, event append, and structured hybrid-query routes;
+it is installed on this host with a dedicated PostgreSQL 17 container managed
+by systemd. The source API also supports bounded atomic event batches,
+any-term natural-language FTS, and secret-safe query timing; the LongMemEval
+runner streams large datasets and can resume flushed JSONL output. Vector
+retrieval and specialized ontology/graph stores remain deferred. The
+10k-entity/20k-relation decision benchmark missed its latency targets; see
+`docs/decisions/0004-specialized-projection-benchmark.md`.
 
 ## Start Here
 
@@ -34,21 +50,32 @@ Read in this order:
 8. docs/initiatives/knowledge-twin-foundation/README.md
 9. openspec/changes/define-knowledge-twin-foundation/
 
-## Proposed Code Layout
+## Code Layout
 
-The initial implementation plan proposes, but does not yet create:
+Implemented:
 
 - crates/twin-core/: identity, events, temporal state, relations, and provenance
-- crates/twin-query/: query planning, candidate fusion, and explanation
 - crates/twin-storage-postgres/: project-owned schema, migrations, and PostgreSQL repository
-- crates/twin-domain-sdk/: versioned client and Domain Pack protocol
-- apps/twin-api/: API, workers, projection rebuild, and background reconciliation
-- examples/domain-packs/fiction/: reference character, scene, timeline, canon, and continuity adapter
-- tests/fixtures/: coding, fiction, and mixed-domain golden fixtures
+- crates/twin-domain-sdk/: versioned Domain Pack event, query, namespace,
+  authority, migration, and compatibility contracts
+- crates/twin-query/: storage-independent query envelopes, validation,
+  deterministic fusion, explanations, budgets, and consistency outcomes
+- apps/twin-api/: loopback health, canonical append, and hybrid-query HTTP API
+- deploy/: idempotent systemd/PostgreSQL 17 installation and operations guide
+- examples/domain-packs/: coding-external and fiction reference fixtures
+- crates/twin-storage-postgres/tests/: PostgreSQL integration, coding, fiction,
+  mixed-profile, hybrid-query, and ignored benchmark evidence
 
-Rust remains a provisional implementation language, not an accepted storage dependency decision. Phase 1 must confirm the language, PostgreSQL driver, migration tooling, and test strategy before creating the workspace.
+Deferred rather than required for current acceptance:
 
-## Immediate Command
+- production source reconciliation workers
+- vector, ontology-reasoning, and specialized graph read projections
+
+Decision 0003 selects Rust 2024, SQLx 0.8.6, PostgreSQL 17, versioned SQL
+migrations, and isolated PostgreSQL integration tests. BDD evidence is mapped
+in `docs/acceptance/knowledge-twin-foundation-evidence.md`.
+
+## Validation Commands
 
 After Git and OpenSpec are available:
 
@@ -56,6 +83,13 @@ After Git and OpenSpec are available:
 git status --short --branch
 openspec list --json
 openspec validate define-knowledge-twin-foundation --strict
+openspec validate install-knowledge-twin-service --strict
+openspec validate improve-longmemeval-readiness --strict
+cargo fmt --all -- --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
 ~~~
 
-Do not create runtime packages until the active OpenSpec change, PostgreSQL authority decision, and acceptance scenarios have been reviewed.
+Installed operation and trust-boundary instructions are in
+`deploy/OPERATIONS.md`. The API is intentionally reachable only from this host
+at `http://127.0.0.1:8787`.

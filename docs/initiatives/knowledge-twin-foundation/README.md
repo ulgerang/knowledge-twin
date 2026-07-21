@@ -1,6 +1,6 @@
 # Knowledge Twin Foundation
 
-Status: Draft
+Status: Foundation implemented and validated
 
 Owner: Unassigned
 
@@ -45,4 +45,7 @@ These repositories remain independent. Knowledge Twin accepts versioned events a
 
 ## Current Status
 
-The product boundary and PostgreSQL storage authority are accepted in decisions 0001 and 0002. Runtime implementation has not started. The active OpenSpec change must remain strict-valid before package scaffolding begins.
+Decisions 0001–0004 record the product boundary, PostgreSQL authority,
+implementation stack, and specialized-projection benchmark. Phases 1–4 are
+implemented. Completion evidence is mapped under `docs/acceptance/`; the
+active OpenSpec task list is the authoritative completion checklist.

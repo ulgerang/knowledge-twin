@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/twin-core",
+    "crates/twin-storage-postgres",
+    "crates/twin-domain-sdk",
+    "crates/twin-query",
+    "apps/twin-api",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+
+[workspace.lints.rust]
+rust_2024_compatibility = { level = "warn", priority = -1 }

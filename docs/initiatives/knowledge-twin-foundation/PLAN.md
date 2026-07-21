@@ -37,34 +37,34 @@ Add hybrid retrieval only after deterministic history and graph queries pass. Ev
 - a web UI
 - editing external repositories
 
-## Proposed Code Changes
+## Implemented and Deferred Code Boundaries
 
-Phase 1 may create:
+Phase 1 created:
 
 - a root workspace manifest after the implementation-language decision
 - crates/twin-core/: event, scope, relation, projection, and provenance APIs
 - crates/twin-storage-postgres/: schema, migrations, transactions, and projection persistence
-- apps/twin-api/: process boundary only if acceptance requires it
-- tests/fixtures/kernel/: deterministic event fixtures
+- crate-local deterministic integration fixtures
 
-Phase 2 may create:
+Phase 2 created:
 
 - crates/twin-domain-sdk/: versioned event, pack, and query contracts
-- tests/fixtures/coding/: external request-to-verification envelopes
+- examples/domain-packs/coding-external/: external request-to-verification envelopes
 
-Phase 3 may create:
+Phase 3 created:
 
 - examples/domain-packs/fiction/: reference fiction manifest and policy
-- tests/fixtures/fiction/: canon and contradiction fixture
-- tests/fixtures/mixed/: story-to-code bridge fixture
+- PostgreSQL integration evidence for fiction and the mixed bridge
 
-Phase 4 may create:
+Phase 4 created:
 
 - crates/twin-query/: planner, lane protocol, fusion, and explanation
-- tests/fixtures/query/: deterministic retrieval expectations
+- crate tests with deterministic retrieval expectations
 - benchmark artifacts for a possible ontology or graph read projection
 
-All paths above are proposed until a task creates them. Rust remains provisional until Phase 1 records the implementation decision.
+Rust and the implemented paths above are established by Decision 0003 and the
+active OpenSpec tasks. `apps/twin-api/` remains deferred; it was not required
+for foundation acceptance.
 
 ## Delivery Order
 

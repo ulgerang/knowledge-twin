@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://knowledge-twin.local/schemas/luna-candidate-evidence-v2.json",
+  "title": "Knowledge Twin Luna candidate evidence v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["intent", "aggregation", "evidence"],
+  "properties": {
+    "intent": {
+      "type": "string",
+      "enum": [
+        "focused_lookup",
+        "collection",
+        "comparison",
+        "temporal",
+        "update"
+      ]
+    },
+    "aggregation": {
+      "type": "string",
+      "enum": [
+        "none",
+        "count_distinct",
+        "set",
+        "ordered",
+        "latest"
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "candidate_token",
+          "support_strength",
+          "support_kind",
+          "event_key",
+          "evidence_unit_token"
+        ],
+        "properties": {
+          "candidate_token": {
+            "type": "string",
+            "pattern": "^c[0-9]{3}$"
+          },
+          "support_strength": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "support_kind": {
+            "type": "string",
+            "enum": ["direct", "strong_implication"]
+          },
+          "event_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "evidence_unit_token": {
+            "type": "string",
+            "pattern": "^c[0-9]{3}u[0-9]{3}$"
+          }
+        }
+      }
+    }
+  }
+}

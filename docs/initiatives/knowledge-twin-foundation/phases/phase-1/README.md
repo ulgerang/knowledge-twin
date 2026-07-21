@@ -1,6 +1,6 @@
 # Phase 1 - Kernel and PostgreSQL Authority
 
-Status: Draft
+Status: Implemented
 
 Depends on: Accepted foundation OpenSpec and decision 0002
 
@@ -23,10 +23,11 @@ Prove an append-only temporal kernel, recursive scope model, provenance contract
 - TASKS.md
 - ACCEPTANCE.md
 
-## Proposed Code
+## Implemented Code
 
 - root workspace manifest
 - crates/twin-core/
 - crates/twin-storage-postgres/
-- apps/twin-api/
-- tests/fixtures/kernel/
+
+`apps/twin-api/` remains deferred because foundation acceptance does not need a
+network process boundary. Deterministic fixtures live in crate tests.

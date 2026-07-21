@@ -38,8 +38,11 @@ None.
 
 ## Impact
 
-This change creates a new documentation and future runtime boundary under `D:/works/26/knowledge-twin`.
-
-Expected future implementation may include a project workspace, `twin-core`, `twin-storage-postgres`, `twin-domain-sdk`, `twin-query`, an API process, reference fiction examples, external coding envelopes, and deterministic fixtures. The implementation language remains a Phase 1 decision; all code paths remain proposed until tasks create them.
+This change created a project-owned documentation and runtime boundary. The
+implemented workspace contains `twin-core`, `twin-storage-postgres`,
+`twin-domain-sdk`, `twin-query`, reference fiction and external coding
+envelopes, and deterministic fixtures. Decision 0003 selected Rust and the
+PostgreSQL stack. An API process remains deferred because the foundation
+acceptance contract does not require a network boundary.
 
 `D:/works/26/omnilitedb`, `D:/git/26/gdc`, and `D:/works/26/gdc-sentinel` remain independent external repositories. Knowledge Twin neither modifies them nor depends on their internal packages or databases under this change.

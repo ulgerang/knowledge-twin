@@ -1,0 +1,35 @@
+[package]
+name = "twin-storage-postgres"
+description = "PostgreSQL canonical persistence for Knowledge Twin: migrations, transactions, projections, and replay"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+twin-core = { path = "../twin-core", version = "0.1.0" }
+twin-domain-sdk = { path = "../twin-domain-sdk", version = "0.1.0" }
+twin-query = { path = "../twin-query", version = "0.1.0" }
+sqlx = { version = "0.8.6", default-features = false, features = [
+    "postgres",
+    "runtime-tokio",
+    "macros",
+    "migrate",
+    "uuid",
+    "json",
+    "time",
+] }
+thiserror = "2"
+serde_json = "1"
+sha2 = "0.10"
+async-trait = "0.1"
+time = "0.3"
+uuid = "1"
+tokio = { version = "1", features = ["time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+testcontainers = "0.27.3"
+
+[lints]
+workspace = true

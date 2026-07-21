@@ -1,0 +1,31 @@
+{
+  "protocol_version": 1,
+  "pack_ref": {
+    "pack_id": "intent.approved",
+    "pack_version": "0.1.0"
+  },
+  "envelope": {
+    "event_id": "01010101-0101-0101-0101-010101010101",
+    "producer_id": "intent-adapter",
+    "idempotency_key": "intent-key-1",
+    "space": "01010101-0101-0101-0101-010101010101",
+    "scope": "0a0a0a0a-0a0a-0a0a-0a0a-0a0a0a0a0a0a",
+    "entity": "14141414-1414-1414-1414-141414141414",
+    "profile": "intent.approved",
+    "occurred_at": "2023-11-14T22:13:20Z",
+    "source": "openspec://define-knowledge-twin-foundation/approved-intent",
+    "source_revision": "change:define-knowledge-twin-foundation/v1",
+    "provenance": {
+      "actor": "openspec-fixture",
+      "method": "approved-contract",
+      "confidence": 1.0
+    },
+    "event": {
+      "type": "entity_state_facet_set",
+      "payload_version": 1,
+      "entity": "14141414-1414-1414-1414-141414141414",
+      "facet": "intent:status",
+      "value": "requested"
+    }
+  }
+}

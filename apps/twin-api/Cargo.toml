@@ -1,0 +1,53 @@
+[package]
+name = "twin-api"
+description = "Loopback HTTP API for Knowledge Twin event ingest and hybrid query"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "twin_api"
+path = "src/lib.rs"
+
+[[bin]]
+name = "twin-api"
+path = "src/main.rs"
+
+[dependencies]
+twin-core = { path = "../../crates/twin-core", version = "0.1.0" }
+twin-domain-sdk = { path = "../../crates/twin-domain-sdk", version = "0.1.0" }
+twin-query = { path = "../../crates/twin-query", version = "0.1.0" }
+twin-storage-postgres = { path = "../../crates/twin-storage-postgres", version = "0.1.0" }
+axum = { version = "0.8", default-features = false, features = [
+    "http1",
+    "json",
+    "tokio",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8.6", default-features = false, features = [
+    "postgres",
+    "runtime-tokio",
+    "macros",
+    "migrate",
+    "uuid",
+    "json",
+    "time",
+] }
+time = { version = "0.3", features = ["serde", "serde-well-known"] }
+tokio = { version = "1", features = [
+    "net",
+    "rt-multi-thread",
+    "macros",
+    "time",
+    "signal",
+] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+testcontainers = "0.27"
+uuid = { version = "1", features = ["v4"] }
+
+[lints]
+workspace = true

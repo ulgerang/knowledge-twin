@@ -1,6 +1,6 @@
 # Phase 3 - Reference Fiction Pack and Mixed Profiles
 
-Status: Draft
+Status: Implemented
 
 Depends on: Phase 2
 
@@ -21,8 +21,7 @@ Prove a public-protocol fiction pack for canon and continuity history, then conn
 - TASKS.md
 - ACCEPTANCE.md
 
-## Proposed Code
+## Implemented Code
 
 - examples/domain-packs/fiction/
-- tests/fixtures/fiction/
-- tests/fixtures/mixed/
+- crates/twin-storage-postgres/tests/fiction_mixed.rs

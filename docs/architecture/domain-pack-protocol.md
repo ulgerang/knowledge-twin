@@ -1,6 +1,6 @@
 # Domain Pack Protocol
 
-Status: Proposed
+Status: Protocol v1 and coding/fiction reference integrations implemented
 
 ## Purpose
 
@@ -67,7 +67,34 @@ All adapters submit a common envelope:
 }
 ~~~
 
-The exact wire schema is a Phase 1 task.
+## Foundation Wire Contract
+
+The Phase 2 public package is `twin-domain-sdk`. It depends on `twin-core` and
+serialization/version libraries only; it does not depend on PostgreSQL, SQLx,
+`twin-storage-postgres`, or a producer product.
+
+Protocol version 1 defines:
+
+- `PackManifest`: pack identity and semantic version, supported kernel range,
+  owned profiles and namespace prefixes, declared vocabulary, authority and
+  query policy IDs, and ordered migration declarations
+- `PackEventSubmission`: protocol version, pack reference, and one validated
+  domain-neutral kernel `EventEnvelope`
+- `PackQueryEnvelope`: protocol version, pack reference, request ID, target
+  space and profiles, consistency boundary, bounded result limit, and a
+  versioned query payload
+- `CompatibilityReport`: deterministic acceptance or rejection reasons for
+  protocol, kernel, pack, profile, namespace, and migration compatibility
+
+An external adapter translates its product record into one or more
+`PackEventSubmission` values before calling Knowledge Twin. The public event
+contains no SQL, table, pool, transaction, or projection-store capability.
+Knowledge Twin validates both the Pack contract and the inner kernel envelope
+before the PostgreSQL authority layer commits it.
+
+Representative OpenSpec, external structure, Git, and test-report JSON files
+are compatibility fixtures. They are not adapters and do not introduce a
+runtime dependency on the products that produced equivalent records.
 
 ## Required Pack Operations
 
@@ -113,17 +140,23 @@ Identity rules:
 
 ## External Coding Integration
 
-Proposed external sources:
+External sources (adapters remain outside this repository):
 
-- GDC machine JSON for structure
 - OpenSpec for approved product intent and acceptance
+- Structure/GDC machine JSON for structural observation
 - Git for revision and change evidence
-- test and runtime reports for verification
-- GDC Sentinel for collection and reconciliation
+- test and runtime reports for deterministic verification
+- GDC Sentinel for collection and reconciliation (if used)
 
-The GDC or Sentinel adapter remains outside this repository. Knowledge Twin defines only the protocol, compatibility metadata, and deterministic coding fixtures.
+An implemented reference fixture lives at `examples/domain-packs/coding-external/`.
+It contains a protocol-v1 `PackManifest` and a checked-in JSON flow of 17
+`PackEventSubmission` values covering bootstrap, request, design, observation,
+verification (with deterministic promotion), supersession, and an explicit
+`code:impacts` relation. These are deterministic compatibility fixtures, not
+adapters. Each external producer receives only `twin-domain-sdk` data contracts
+and has no SQL, pool, table, or canonical-write capability.
 
-Proposed coding state facets:
+Pack-owned coding state facets may include:
 
 - requested
 - designed
@@ -137,31 +170,18 @@ These are Pack vocabulary, not kernel fields.
 
 ## Fiction Pack
 
-Proposed sources:
+An implemented reference fixture lives at
+`examples/domain-packs/fiction-reference/`. It covers story-time facets at
+multiple manuscript revisions, agent-inferred candidate assertions, earlier
+canon that is human-promoted then retracted by contradicting scene evidence,
+replacement canon, and an explicit `fiction:implemented_by` bridge relation
+to the coding-external component entity. Authority order: author-approved >
+current manuscript > planning/agent inference.
 
-- manuscript
-- scene and chapter structure
-- author-approved canon
-- planning notes
-- continuity and contradiction reviews
-
-Proposed concepts:
-
-- character
-- scene
-- chapter
-- location
-- faction
-- world rule
-- story event
-
-Proposed state facets:
-
-- draft
-- candidate-canon
-- canon
-- contradicted
-- superseded
+The `fiction_mixed` integration test appends both coding-external and
+fiction-reference flows to the same space, then verifies cross-profile
+isolation, negative cross-profile promotion rejection, and that no
+fiction-specific vocabulary appears in kernel or storage code.
 
 ## Pack Compatibility
 

@@ -2,10 +2,13 @@
 
 ## Current Behaviour
 
-- There is no Knowledge Twin runtime or repository-local database yet.
+- The repository has an implemented Rust foundation and PostgreSQL 17 runtime
+  authority. PostgreSQL is provided externally or by isolated testcontainers;
+  no repository-local database file is an authority.
 - OmniLiteDB demonstrates useful prior-art concepts, but no OmniLite library, daemon, schema, or source code is part of this product.
 - GDC and GDC Sentinel expose useful coding evidence, but remain separate products.
-- Decisions 0001 and 0002 establish an independent product boundary and PostgreSQL as the sole canonical storage authority.
+- Decisions 0001–0004 establish the product boundary, PostgreSQL authority,
+  Rust/SQLx stack, and specialized-projection benchmark outcome.
 
 ## Problems To Solve
 

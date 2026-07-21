@@ -1,6 +1,6 @@
 # Phase 4 - Hybrid Query and Freshness
 
-Status: Draft
+Status: Implemented; PostgreSQL performance target missed and recorded
 
 Depends on: Phase 3
 
@@ -24,7 +24,11 @@ Add bounded deterministic query fusion, freshness modes, and explainable evidenc
 - TASKS.md
 - ACCEPTANCE.md
 
-## Proposed Code
+## Implemented Code and Evidence
 
 - crates/twin-query/
-- tests/fixtures/query/
+- crates/twin-storage-postgres/src/hybrid.rs
+- crates/twin-storage-postgres/src/hybrid_asof.rs
+- crates/twin-storage-postgres/tests/hybrid_exact.rs
+- crates/twin-storage-postgres/tests/bench_hybrid.rs
+- docs/decisions/0004-specialized-projection-benchmark.md

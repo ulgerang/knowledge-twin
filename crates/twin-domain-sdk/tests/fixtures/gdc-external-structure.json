@@ -1,0 +1,30 @@
+{
+  "protocol_version": 1,
+  "pack_ref": {
+    "pack_id": "structure.external",
+    "pack_version": "0.1.0"
+  },
+  "envelope": {
+    "event_id": "02020202-0202-0202-0202-020202020202",
+    "producer_id": "structure-adapter",
+    "idempotency_key": "structure-key-1",
+    "space": "02020202-0202-0202-0202-020202020202",
+    "scope": "0b0b0b0b-0b0b-0b0b-0b0b-0b0b0b0b0b0b",
+    "entity": "15151515-1515-1515-1515-151515151515",
+    "profile": "structure.external",
+    "occurred_at": "2023-11-14T22:13:20Z",
+    "source": "gdc://fixture/external-structure",
+    "source_revision": "machine-contract:v1",
+    "provenance": {
+      "actor": "gdc-fixture-adapter",
+      "method": "deterministic-structure-export",
+      "confidence": 1.0
+    },
+    "event": {
+      "type": "entity_registered",
+      "payload_version": 1,
+      "scope": "0b0b0b0b-0b0b-0b0b-0b0b-0b0b0b0b0b0b",
+      "label": "AuthService"
+    }
+  }
+}

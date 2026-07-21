@@ -1,0 +1,20 @@
+[package]
+name = "twin-query"
+description = "Domain-neutral query protocol types and deterministic fusion for Knowledge Twin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+twin-core = { path = "../twin-core", version = "0.1.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+uuid = "1"
+
+[dev-dependencies]
+uuid = "1"
+
+[lints]
+workspace = true

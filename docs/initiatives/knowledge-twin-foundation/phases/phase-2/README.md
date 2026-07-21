@@ -1,6 +1,6 @@
 # Phase 2 - External Coding Integration Contract
 
-Status: Draft
+Status: Implemented
 
 Depends on: Phase 1
 
@@ -22,7 +22,8 @@ Prove a coding feature timeline and impact graph from versioned external envelop
 - TASKS.md
 - ACCEPTANCE.md
 
-## Proposed Code
+## Implemented Code
 
 - crates/twin-domain-sdk/
-- tests/fixtures/coding/
+- examples/domain-packs/coding-external/
+- crates/twin-storage-postgres/tests/coding_flow.rs

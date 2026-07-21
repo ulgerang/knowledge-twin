@@ -1,0 +1,31 @@
+{
+  "protocol_version": 1,
+  "pack_ref": {
+    "pack_id": "observation.revision",
+    "pack_version": "0.1.0"
+  },
+  "envelope": {
+    "event_id": "03030303-0303-0303-0303-030303030303",
+    "producer_id": "revision-adapter",
+    "idempotency_key": "revision-key-1",
+    "space": "03030303-0303-0303-0303-030303030303",
+    "scope": "0c0c0c0c-0c0c-0c0c-0c0c-0c0c0c0c0c0c",
+    "entity": "16161616-1616-1616-1616-161616161616",
+    "profile": "observation.revision",
+    "occurred_at": "2023-11-14T22:13:20Z",
+    "source": "git://fixture/repository",
+    "source_revision": "commit:0123456789abcdef",
+    "provenance": {
+      "actor": "git-fixture-adapter",
+      "method": "observed-revision",
+      "confidence": 1.0
+    },
+    "event": {
+      "type": "entity_state_facet_set",
+      "payload_version": 1,
+      "entity": "16161616-1616-1616-1616-161616161616",
+      "facet": "rev:status",
+      "value": "observed"
+    }
+  }
+}

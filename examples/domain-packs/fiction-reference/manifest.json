@@ -1,0 +1,31 @@
+{
+  "protocol_version": 1,
+  "pack_id": "fiction.reference",
+  "pack_version": "0.1.0",
+  "kernel_range": ">=0.1.0",
+  "profiles": [
+    "fiction.reference"
+  ],
+  "namespace_prefixes": [
+    "fiction:"
+  ],
+  "entity_types": [
+    "fiction:character",
+    "fiction:scene",
+    "fiction:story-event"
+  ],
+  "event_types": [
+    "fiction:canon",
+    "fiction:contradiction",
+    "fiction:supersession"
+  ],
+  "relation_types": [
+    "fiction:implemented_by"
+  ],
+  "state_facets": [
+    "fiction:story-time"
+  ],
+  "authority_policy": "fiction.reference/authority-v1",
+  "query_policy": "fiction.reference/query-default",
+  "migrations": []
+}

@@ -1,0 +1,32 @@
+{
+  "protocol_version": 1,
+  "pack_id": "coding.external.reference",
+  "pack_version": "0.1.0",
+  "kernel_range": ">=0.1.0",
+  "profiles": [
+    "coding.external.reference"
+  ],
+  "namespace_prefixes": [
+    "code:"
+  ],
+  "entity_types": [
+    "code:feature",
+    "code:component"
+  ],
+  "event_types": [
+    "code:requested",
+    "code:designed",
+    "code:observed",
+    "code:verified",
+    "code:superseded"
+  ],
+  "relation_types": [
+    "code:impacts"
+  ],
+  "state_facets": [
+    "code:lifecycle"
+  ],
+  "authority_policy": "coding.external.reference/authority-v1",
+  "query_policy": "coding.external.reference/query-default",
+  "migrations": []
+}

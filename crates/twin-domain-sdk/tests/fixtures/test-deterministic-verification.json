@@ -1,0 +1,35 @@
+{
+  "protocol_version": 1,
+  "pack_ref": {
+    "pack_id": "verification.deterministic",
+    "pack_version": "0.1.0"
+  },
+  "envelope": {
+    "event_id": "04040404-0404-0404-0404-040404040404",
+    "producer_id": "verification-adapter",
+    "idempotency_key": "verification-key-1",
+    "space": "04040404-0404-0404-0404-040404040404",
+    "scope": "0d0d0d0d-0d0d-0d0d-0d0d-0d0d0d0d0d0d",
+    "entity": "17171717-1717-1717-1717-171717171717",
+    "profile": "verification.deterministic",
+    "occurred_at": "2023-11-14T22:13:20Z",
+    "source": "test-report://fixture/unit-suite",
+    "source_revision": "run:2023-11-14T22:13:20Z",
+    "provenance": {
+      "actor": "test-fixture-runner",
+      "method": "deterministic-verification",
+      "confidence": 1.0
+    },
+    "event": {
+      "type": "assertion_proposed",
+      "payload_version": 1,
+      "assertion": "1e1e1e1e-1e1e-1e1e-1e1e-1e1e1e1e1e1e",
+      "subject": "17171717-1717-1717-1717-171717171717",
+      "predicate": "verify:verified",
+      "object": {
+        "result": "pass",
+        "test": "unit-suite"
+      }
+    }
+  }
+}

@@ -1,0 +1,536 @@
+[
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "21212121-2121-2121-2121-212121212121",
+      "producer_id": "fiction-bootstrap",
+      "idempotency_key": "fic-space",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": null,
+      "entity": null,
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:20:00Z",
+      "source": "fiction://bootstrap",
+      "source_revision": "initial",
+      "provenance": {
+        "actor": "fiction-bootstrap",
+        "method": "deterministic",
+        "confidence": 1.0
+      },
+      "event": {
+        "type": "space_registered",
+        "payload_version": 1
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "22222222-2222-2222-2222-222222222222",
+      "producer_id": "fiction-bootstrap",
+      "idempotency_key": "fic-story",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0",
+      "entity": null,
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:20:10Z",
+      "source": "fiction://bootstrap",
+      "source_revision": "initial",
+      "provenance": {
+        "actor": "fiction-bootstrap",
+        "method": "deterministic",
+        "confidence": 1.0
+      },
+      "event": {
+        "type": "scope_created",
+        "payload_version": 1,
+        "parent": null,
+        "label": "story"
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "23232323-2323-2323-2323-232323232323",
+      "producer_id": "fiction-bootstrap",
+      "idempotency_key": "fic-world",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1",
+      "entity": null,
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:20:20Z",
+      "source": "fiction://bootstrap",
+      "source_revision": "initial",
+      "provenance": {
+        "actor": "fiction-bootstrap",
+        "method": "deterministic",
+        "confidence": 1.0
+      },
+      "event": {
+        "type": "scope_created",
+        "payload_version": 1,
+        "parent": "f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0",
+        "label": "world"
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "24242424-2424-2424-2424-242424242424",
+      "producer_id": "fiction-bootstrap",
+      "idempotency_key": "fic-chapter",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2",
+      "entity": null,
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:20:30Z",
+      "source": "fiction://bootstrap",
+      "source_revision": "initial",
+      "provenance": {
+        "actor": "fiction-bootstrap",
+        "method": "deterministic",
+        "confidence": 1.0
+      },
+      "event": {
+        "type": "scope_created",
+        "payload_version": 1,
+        "parent": "f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1",
+        "label": "chapter-1"
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "25252525-2525-2525-2525-252525252525",
+      "producer_id": "fiction-bootstrap",
+      "idempotency_key": "fic-scene-scope",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3",
+      "entity": null,
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:20:40Z",
+      "source": "fiction://bootstrap",
+      "source_revision": "initial",
+      "provenance": {
+        "actor": "fiction-bootstrap",
+        "method": "deterministic",
+        "confidence": 1.0
+      },
+      "event": {
+        "type": "scope_created",
+        "payload_version": 1,
+        "parent": "f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2",
+        "label": "scene-1"
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "26262626-2626-2626-2626-262626262626",
+      "producer_id": "fiction-bootstrap",
+      "idempotency_key": "ent-quest",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1",
+      "entity": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:20:50Z",
+      "source": "fiction://bootstrap",
+      "source_revision": "initial",
+      "provenance": {
+        "actor": "fiction-bootstrap",
+        "method": "deterministic",
+        "confidence": 1.0
+      },
+      "event": {
+        "type": "entity_registered",
+        "payload_version": 1,
+        "scope": "f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1",
+        "label": "Quest"
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "27272727-2727-2727-2727-272727272727",
+      "producer_id": "fiction-bootstrap",
+      "idempotency_key": "ent-scene",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3",
+      "entity": "c9c9c9c9-c9c9-c9c9-c9c9-c9c9c9c9c9c9",
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:21:00Z",
+      "source": "fiction://bootstrap",
+      "source_revision": "initial",
+      "provenance": {
+        "actor": "fiction-bootstrap",
+        "method": "deterministic",
+        "confidence": 1.0
+      },
+      "event": {
+        "type": "entity_registered",
+        "payload_version": 1,
+        "scope": "f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3",
+        "label": "scene-detail"
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "28282828-2828-2828-2828-282828282828",
+      "producer_id": "fiction-bootstrap",
+      "idempotency_key": "ent-event",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2",
+      "entity": "cacacaca-caca-caca-caca-cacacacacaca",
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:21:10Z",
+      "source": "fiction://bootstrap",
+      "source_revision": "initial",
+      "provenance": {
+        "actor": "fiction-bootstrap",
+        "method": "deterministic",
+        "confidence": 1.0
+      },
+      "event": {
+        "type": "entity_registered",
+        "payload_version": 1,
+        "scope": "f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2",
+        "label": "main-event"
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "29292929-2929-2929-2929-292929292929",
+      "producer_id": "manuscript-adapter",
+      "idempotency_key": "storytime-v1",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1",
+      "entity": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:21:20Z",
+      "source": "manuscript://fiction-reference",
+      "source_revision": "v1",
+      "provenance": {
+        "actor": "manuscript-adapter",
+        "method": "text-extraction",
+        "confidence": 0.95
+      },
+      "event": {
+        "type": "entity_state_facet_set",
+        "payload_version": 1,
+        "entity": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+        "facet": "fiction:story-time",
+        "value": "manuscript-v1-draft"
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "2a2a2a2a-2a2a-2a2a-2a2a-2a2a2a2a2a2a",
+      "producer_id": "manuscript-adapter",
+      "idempotency_key": "storytime-v2",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1",
+      "entity": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:21:30Z",
+      "source": "manuscript://fiction-reference",
+      "source_revision": "v2",
+      "provenance": {
+        "actor": "manuscript-adapter",
+        "method": "text-extraction",
+        "confidence": 0.95
+      },
+      "event": {
+        "type": "entity_state_facet_set",
+        "payload_version": 1,
+        "entity": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+        "facet": "fiction:story-time",
+        "value": "manuscript-v2-revised"
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "2b2b2b2b-2b2b-2b2b-2b2b-2b2b2b2b2b2b",
+      "producer_id": "inference-agent",
+      "idempotency_key": "infer-canon",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1",
+      "entity": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:21:40Z",
+      "source": "agent://inference-engine",
+      "source_revision": "run-001",
+      "provenance": {
+        "actor": "inference-agent",
+        "method": "agent-inference",
+        "confidence": 0.5
+      },
+      "event": {
+        "type": "assertion_proposed",
+        "payload_version": 1,
+        "assertion": "d8d8d8d8-d8d8-d8d8-d8d8-d8d8d8d8d8d8",
+        "subject": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+        "predicate": "fiction:canon",
+        "object": {
+          "inference": "Quest may be immortal"
+        }
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "2c2c2c2c-2c2c-2c2c-2c2c-2c2c2c2c2c2c",
+      "producer_id": "author-adapter",
+      "idempotency_key": "early-canon-prop",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1",
+      "entity": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:21:50Z",
+      "source": "author://draft",
+      "source_revision": "draft-v1",
+      "provenance": {
+        "actor": "manuscript-adapter",
+        "method": "text-extraction",
+        "confidence": 0.95
+      },
+      "event": {
+        "type": "assertion_proposed",
+        "payload_version": 1,
+        "assertion": "d9d9d9d9-d9d9-d9d9-d9d9-d9d9d9d9d9d9",
+        "subject": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+        "predicate": "fiction:canon",
+        "object": {
+          "claim": "Quest wields the Dawnblade"
+        }
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "2d2d2d2d-2d2d-2d2d-2d2d-2d2d2d2d2d2d",
+      "producer_id": "author-adapter",
+      "idempotency_key": "early-canon-promo",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1",
+      "entity": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:22:00Z",
+      "source": "author://approval",
+      "source_revision": "approved-v1",
+      "provenance": {
+        "actor": "author",
+        "method": "human-approval",
+        "confidence": 1.0
+      },
+      "event": {
+        "type": "assertion_promoted",
+        "payload_version": 1,
+        "assertion": "d9d9d9d9-d9d9-d9d9-d9d9-d9d9d9d9d9d9",
+        "evidence": {
+          "kind": "human_approval",
+          "approver": "author",
+          "note": "approved from manuscript"
+        }
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "2e2e2e2e-2e2e-2e2e-2e2e-2e2e2e2e2e2e",
+      "producer_id": "scene-adapter",
+      "idempotency_key": "early-canon-retract",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1",
+      "entity": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:22:10Z",
+      "source": "scene://evidence",
+      "source_revision": "chapter-1-scene-1",
+      "provenance": {
+        "actor": "scene-adapter",
+        "method": "evidence-extraction",
+        "confidence": 0.95
+      },
+      "event": {
+        "type": "assertion_retracted",
+        "payload_version": 1,
+        "assertion": "d9d9d9d9-d9d9-d9d9-d9d9-d9d9d9d9d9d9",
+        "reason": "contradicted by scene evidence"
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "2f2f2f2f-2f2f-2f2f-2f2f-2f2f2f2f2f2f",
+      "producer_id": "scene-adapter",
+      "idempotency_key": "repl-canon-prop",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1",
+      "entity": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:22:20Z",
+      "source": "scene://evidence",
+      "source_revision": "chapter-1-scene-1",
+      "provenance": {
+        "actor": "scene-adapter",
+        "method": "evidence-extraction",
+        "confidence": 0.95
+      },
+      "event": {
+        "type": "assertion_proposed",
+        "payload_version": 1,
+        "assertion": "dadadada-dada-dada-dada-dadadadadada",
+        "subject": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+        "predicate": "fiction:canon",
+        "object": {
+          "claim": "Quest lost the Dawnblade in chapter 1"
+        }
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "30303030-3030-3030-3030-303030303030",
+      "producer_id": "author-adapter",
+      "idempotency_key": "repl-canon-promo",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1",
+      "entity": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:22:30Z",
+      "source": "author://approval",
+      "source_revision": "approved-v2",
+      "provenance": {
+        "actor": "author",
+        "method": "human-approval",
+        "confidence": 1.0
+      },
+      "event": {
+        "type": "assertion_promoted",
+        "payload_version": 1,
+        "assertion": "dadadada-dada-dada-dada-dadadadadada",
+        "evidence": {
+          "kind": "human_approval",
+          "approver": "author",
+          "note": "approved from scene evidence"
+        }
+      }
+    }
+  },
+  {
+    "protocol_version": 1,
+    "pack_ref": {
+      "pack_id": "fiction.reference",
+      "pack_version": "0.1.0"
+    },
+    "envelope": {
+      "event_id": "31313131-3131-3131-3131-313131313131",
+      "producer_id": "bridge-adapter",
+      "idempotency_key": "bridge-rel",
+      "space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+      "scope": "f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1",
+      "entity": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+      "profile": "fiction.reference",
+      "occurred_at": "2023-11-14T22:22:40Z",
+      "source": "bridge://mixed-profile",
+      "source_revision": "initial",
+      "provenance": {
+        "actor": "bridge-adapter",
+        "method": "cross-profile-link",
+        "confidence": 0.9
+      },
+      "event": {
+        "type": "relation_activated",
+        "payload_version": 1,
+        "relation": "e8e8e8e8-e8e8-e8e8-e8e8-e8e8e8e8e8e8",
+        "subject": "c8c8c8c8-c8c8-c8c8-c8c8-c8c8c8c8c8c8",
+        "predicate": "fiction:implemented_by",
+        "object": "c1c1c1c1-c1c1-c1c1-c1c1-c1c1c1c1c1c1",
+        "object_space": "a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0",
+        "object_profile": "coding.external.reference"
+      }
+    }
+  }
+]

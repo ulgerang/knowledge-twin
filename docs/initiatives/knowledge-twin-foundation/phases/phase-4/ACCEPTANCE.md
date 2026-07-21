@@ -25,5 +25,6 @@
 ## Carry-Forward Risks
 
 - production ranking quality is not proven
-- large-scale graph and FTS performance remain unmeasured
+- the measured 10k/20k graph and FTS workload missed its declared targets;
+  FTS and combined requests timed out at the five-second budget
 - ontology, graph, and vector projection interfaces may change after real workloads

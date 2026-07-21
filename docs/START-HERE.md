@@ -4,9 +4,19 @@ This is the mandatory entry point after AGENTS.md.
 
 ## Current Project State
 
-Knowledge Twin is at documentation bootstrap. There is no runtime implementation, implementation workspace, database schema, or service process yet.
+Knowledge Twin has an implemented Rust 2024 foundation: a domain-neutral
+kernel, PostgreSQL 17 authority layer, public Domain Pack SDK, coding and
+fiction reference fixtures, and deterministic hybrid query execution. A
+loopback-only API is installed on this host with an isolated PostgreSQL 17
+container; there is no externally exposed API or specialized ontology, graph,
+or vector database. The current source adds atomic batch ingest, any-term FTS,
+query timing, and a streaming/resumable LongMemEval retrieval runner;
+deployment of a changed binary remains a separate operational action.
 
-The active goal is to review and implement the foundation contract without overfitting the kernel to coding or fiction.
+The foundation and local service installation have direct evidence. The
+10k/20k PostgreSQL decision workload missed its latency targets, so performance
+optimization, production source reconcilers, external authentication, and any
+comparative specialized-projection evaluation remain explicit follow-up.
 
 ## Read Order
 
@@ -16,11 +26,15 @@ The active goal is to review and implement the foundation contract without overf
 4. architecture/knowledge-twin.md
 5. architecture/domain-pack-protocol.md
 6. architecture/query-and-consistency.md
-7. initiatives/knowledge-twin-foundation/README.md
-8. acceptance/knowledge-twin-foundation.feature.md
-9. ../openspec/changes/define-knowledge-twin-foundation/proposal.md
-10. ../openspec/changes/define-knowledge-twin-foundation/design.md
-11. ../openspec/changes/define-knowledge-twin-foundation/tasks.md
+7. decisions/0003-rust-postgresql-implementation-stack.md
+8. architecture/postgresql-implementation.md
+9. initiatives/knowledge-twin-foundation/README.md
+10. acceptance/knowledge-twin-foundation.feature.md
+11. ../openspec/changes/define-knowledge-twin-foundation/proposal.md
+12. ../openspec/changes/define-knowledge-twin-foundation/design.md
+13. ../openspec/changes/define-knowledge-twin-foundation/tasks.md
+14. ../openspec/changes/install-knowledge-twin-service/
+15. ../deploy/OPERATIONS.md
 
 ## Preflight
 
@@ -34,26 +48,35 @@ openspec validate define-knowledge-twin-foundation --strict
 
 If OpenSpec is unavailable, record that limitation and continue reviewing tracked contracts. Do not invent replacement requirements.
 
-## First Implementation Decision
+## Implemented Foundation Decision
 
-Before creating a workspace manifest or any package:
+The foundation established:
 
-1. Confirm PostgreSQL schema ownership, migration tooling, and integration-test strategy.
-2. Define the canonical tables, transaction boundary, and rebuild contract.
-3. Evaluate whether recursive SQL, closure projections, JSONB, and PostgreSQL FTS cover the first vertical slices.
-4. Define an ontology-store benchmark and decision gate without adding a second authority.
-5. Confirm the implementation language after the PostgreSQL spike.
+1. PostgreSQL schema ownership, SQLx migration tooling, and isolated integration tests.
+2. Canonical tables, the atomic append boundary, and deterministic projection rebuild.
+3. PostgreSQL recursive SQL, JSONB, and FTS primitives for the foundation fixtures.
+4. Rust domain types with no coding or fiction vocabulary in `twin-core`.
+5. Public protocol ingestion for coding and fiction fixtures without direct
+   producer storage access.
+6. Exact, tag, FTS, graph, Fast, Fresh, and AsOf query behavior with visible
+   budgets, evidence, and watermarks.
 
-The provisional direction is a project-owned implementation with PostgreSQL authority. No OmniLite runtime or code dependency is permitted.
+The ontology-store decision gate is recorded in Decision 0004. PostgreSQL
+missed the declared latency targets, but no second authority was added because
+no candidate has passed the comparative and operational safety gate.
 
-## First Vertical Slices
+Decision 0003 selects Rust, SQLx, and PostgreSQL 17 for the project-owned
+implementation. No OmniLite runtime or code dependency is permitted.
 
-The first implementation must support both fixtures through the same kernel API:
+## Implemented Vertical Slices
+
+Both fixtures run through the same kernel and public storage API:
 
 - Coding: request -> design node -> observed change -> verified test -> current and historical query.
 - Fiction: character -> scene event -> canon promotion -> supersession or contradiction -> current and historical query.
 
-Do not add vector search until these slices pass with deterministic tag, lexical, and graph retrieval.
+Vector search remains deferred; the slices pass deterministic tag, lexical,
+and graph correctness tests.
 
 GDC and GDC Sentinel remain separate. The coding fixture uses the public Domain Pack protocol expected from an external adapter; it does not create a GDC package in this repository.
 
