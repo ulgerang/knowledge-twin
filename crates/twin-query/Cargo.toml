@@ -7,11 +7,14 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+hex = "0.4"
 twin-core = { path = "../twin-core", version = "0.1.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+semver = "1"
 thiserror = "2"
 uuid = "1"
+time = { version = "0.3", features = ["serde"] }
 
 [dev-dependencies]
 uuid = "1"

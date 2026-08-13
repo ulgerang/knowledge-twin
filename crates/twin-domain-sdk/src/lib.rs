@@ -11,12 +11,18 @@ mod validation;
 
 pub use error::SdkError;
 pub use types::{
-    CompatibilityReason, CompatibilityReport, MigrationDeclaration, PackEventSubmission,
-    PackManifest, PackQueryEnvelope, PackReference, QueryConsistency,
+    CandidateClaim, CandidateClaimEndpoint, CandidateClaimProjectionRequest,
+    CandidateEvidenceSlice, CandidateLensCoverageRequest, CandidateLensRunRequest,
+    CandidateLensSelection, CandidateReferent, CandidateSemanticProjectionRequest,
+    CandidateSemanticUnit, CandidateTypedFactInput, CandidateTypedFactProjectionRequest,
+    CompatibilityReason, CompatibilityReport, FactInferencePolicy, FactInferenceRule,
+    LensDeclaration, LensExecutionKind, MigrationDeclaration, PackEventSubmission, PackManifest,
+    PackQueryEnvelope, PackReference, QueryConsistency,
 };
 pub use validation::{
-    MAX_QUERY_RESULT_LIMIT, check_manifest_compatibility, validate_event_submission,
-    validate_query_envelope,
+    FACT_POLICY_HARD_MAX_DERIVATION_DEPTH, FACT_POLICY_HARD_MAX_DERIVED_FACTS,
+    LENS_HARD_MAX_CLAIMS_PER_BATCH, LENS_HARD_MAX_CLAIMS_PER_SLICE, MAX_QUERY_RESULT_LIMIT,
+    check_manifest_compatibility, validate_event_submission, validate_query_envelope,
 };
 
 /// Protocol version implemented by this SDK.

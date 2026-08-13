@@ -12,6 +12,13 @@ use crate::{KERNEL_VERSION, PROTOCOL_VERSION};
 /// Maximum number of results a single query may request.
 pub const MAX_QUERY_RESULT_LIMIT: u32 = 500;
 
+/// Hard safety bounds for Pack-declared fact expansion.
+pub const FACT_POLICY_HARD_MAX_DERIVATION_DEPTH: u32 = 32;
+pub const FACT_POLICY_HARD_MAX_DERIVED_FACTS: u32 = 10_000;
+/// Kernel-wide caps for any declared Lens output contract.
+pub const LENS_HARD_MAX_CLAIMS_PER_SLICE: u32 = 10_000;
+pub const LENS_HARD_MAX_CLAIMS_PER_BATCH: u32 = 10_000;
+
 /// Check a pack manifest for compatibility with the current kernel.
 ///
 /// Returns a deterministic [`CompatibilityReport`] listing all rejection
@@ -127,6 +134,126 @@ pub fn check_manifest_compatibility(manifest: &PackManifest) -> CompatibilityRep
                     entry: entry.clone(),
                 });
             }
+        }
+    }
+
+    let mut fact_predicates = HashSet::new();
+    for entry in &manifest.fact_predicates {
+        if entry.trim().is_empty() || !is_namespaced(entry, &manifest.namespace_prefixes) {
+            reasons.push(CompatibilityReason::UndeclaredFactVocabulary {
+                entry: entry.clone(),
+            });
+        }
+        if !fact_predicates.insert(entry.as_str()) {
+            reasons.push(CompatibilityReason::DuplicateVocabulary {
+                vocabulary_kind: "fact_predicates".into(),
+                entry: entry.clone(),
+            });
+        }
+    }
+    let mut fact_roles = HashSet::new();
+    for entry in &manifest.fact_roles {
+        if entry.trim().is_empty() || !is_namespaced(entry, &manifest.namespace_prefixes) {
+            reasons.push(CompatibilityReason::UndeclaredFactVocabulary {
+                entry: entry.clone(),
+            });
+        }
+        if !fact_roles.insert(entry.as_str()) {
+            reasons.push(CompatibilityReason::DuplicateVocabulary {
+                vocabulary_kind: "fact_roles".into(),
+                entry: entry.clone(),
+            });
+        }
+    }
+    if let Some(policy) = &manifest.fact_inference_policy {
+        if policy.policy_version.trim().is_empty()
+            || !is_namespaced(&policy.policy_version, &manifest.namespace_prefixes)
+            || policy.max_derivation_depth == 0
+            || policy.max_derived_facts == 0
+            || policy.max_derivation_depth > FACT_POLICY_HARD_MAX_DERIVATION_DEPTH
+            || policy.max_derived_facts > FACT_POLICY_HARD_MAX_DERIVED_FACTS
+        {
+            reasons.push(CompatibilityReason::InvalidFactInferencePolicy {
+                reason: format!(
+                    "a namespaced version and bounds within depth {} / facts {} are required",
+                    FACT_POLICY_HARD_MAX_DERIVATION_DEPTH, FACT_POLICY_HARD_MAX_DERIVED_FACTS
+                ),
+            });
+        }
+        let mut ids = HashSet::new();
+        for rule in &policy.rules {
+            use crate::types::FactInferenceRule;
+            let (id, predicate, extra): (&str, &str, Vec<&str>) = match rule {
+                FactInferenceRule::Subtype {
+                    rule_id,
+                    predicate,
+                    child,
+                    parent,
+                } => (rule_id, predicate, vec![child, parent]),
+                FactInferenceRule::Inverse {
+                    rule_id,
+                    predicate,
+                    inverse_predicate,
+                } => (rule_id, predicate, vec![inverse_predicate]),
+            };
+            if id.trim().is_empty()
+                || !is_namespaced(id, &manifest.namespace_prefixes)
+                || !ids.insert(id)
+            {
+                reasons.push(CompatibilityReason::InvalidFactInferencePolicy {
+                    reason: format!("invalid rule id {id}"),
+                });
+            }
+            if !fact_predicates.contains(predicate) {
+                reasons.push(CompatibilityReason::UndeclaredFactVocabulary {
+                    entry: predicate.into(),
+                });
+            }
+            for value in extra {
+                let declared = match rule {
+                    FactInferenceRule::Subtype { .. } => {
+                        manifest.entity_types.iter().any(|x| x == value)
+                    }
+                    FactInferenceRule::Inverse { .. } => fact_predicates.contains(value),
+                };
+                if !declared {
+                    reasons.push(CompatibilityReason::UndeclaredFactVocabulary {
+                        entry: value.into(),
+                    });
+                }
+            }
+        }
+    }
+
+    let mut lenses = HashSet::new();
+    for lens in &manifest.lenses {
+        let valid_name =
+            |v: &str| !v.trim().is_empty() && is_namespaced(v, &manifest.namespace_prefixes);
+        let distinct_source_facets: HashSet<_> = lens.source_facets.iter().collect();
+        let distinct_output_predicates: HashSet<_> = lens.output_predicates.iter().collect();
+        if !valid_name(&lens.lens_id)
+            || !valid_name(&lens.lens_version)
+            || !valid_name(&lens.input_contract_version)
+            || !valid_name(&lens.output_contract_version)
+            || lens.source_facets.is_empty()
+            || lens.output_predicates.is_empty()
+            || lens.max_claims_per_slice == 0
+            || lens.max_claims_per_batch == 0
+            || lens.max_claims_per_slice > lens.max_claims_per_batch
+            || lens.max_claims_per_slice > LENS_HARD_MAX_CLAIMS_PER_SLICE
+            || lens.max_claims_per_batch > LENS_HARD_MAX_CLAIMS_PER_BATCH
+            || distinct_source_facets.len() != lens.source_facets.len()
+            || distinct_output_predicates.len() != lens.output_predicates.len()
+            || !lenses.insert((lens.lens_id.as_str(), lens.lens_version.as_str()))
+            || lens
+                .source_facets
+                .iter()
+                .any(|f| !manifest.state_facets.contains(f))
+            || lens.output_predicates.iter().any(|p| !valid_name(p))
+        {
+            reasons.push(CompatibilityReason::InvalidLensDeclaration {
+                reason: format!("invalid lens {}@{}", lens.lens_id, lens.lens_version),
+            });
         }
     }
 

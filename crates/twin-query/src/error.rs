@@ -16,6 +16,13 @@ pub enum QueryError {
     #[error("duplicate scope root: {0}")]
     DuplicateScopeRoot(String),
 
+    #[error("hard-filter field {field} exceeds hard max {max}, got {actual}")]
+    HardFilterCardinalityExceeded {
+        field: &'static str,
+        max: usize,
+        actual: usize,
+    },
+
     #[error("enabled lanes must be nonempty")]
     EmptyLanes,
 
@@ -94,4 +101,16 @@ pub enum QueryError {
 
     #[error("fusion policy weight for lane {0:?} must be positive")]
     ZeroPolicyWeight(LaneKind),
+    #[error("Fact lane cannot be combined with canonical_assertions_only")]
+    FactCanonicalOnly,
+    #[error("invalid fact field: {0}")]
+    InvalidFactField(&'static str),
+    #[error("working memory task_key must be nonblank")]
+    BlankTaskKey,
+    #[error("working memory requires exact nonempty Lens selections")]
+    InvalidLensSelections,
+    #[error("working memory selector is invalid: {0}")]
+    InvalidClaimSelector(&'static str),
+    #[error("working memory cannot use canonical_assertions_only")]
+    WorkingMemoryCanonicalOnly,
 }

@@ -74,6 +74,7 @@ fn base_request(
             fts_text: None,
             graph_starts: vec![],
             semantic: None,
+            fact: None,
         },
         enabled_lanes: vec![LaneKind::Exact],
         consistency: QueryConsistency::Fast,
@@ -237,6 +238,8 @@ async fn hybrid_exact_lane_suite() {
     // query proves PostgreSQL profile/scope filtering happens before scoring.
     let semantic_store = store.semantic_projection_store();
     let coding_batch = SemanticProjectionBatch {
+        pack_id: coding_m.pack_id.clone(),
+        pack_version: coding_m.pack_version.to_string(),
         space: sid(0xA0),
         profile: prof("coding.external.reference"),
         entity: feature,
@@ -251,7 +254,7 @@ async fn hybrid_exact_lane_suite() {
         units: vec![SemanticMemoryUnitInput {
             unit_kind: "facet".into(),
             unit_ordinal: 0,
-            body: "coding quest lifecycle superseded".into(),
+            body: "code:superseded".into(),
             embedding: vec![0.8, 0.6],
         }],
     };
@@ -263,6 +266,8 @@ async fn hybrid_exact_lane_suite() {
     .await
     .expect("fiction ledger");
     let fiction_batch = SemanticProjectionBatch {
+        pack_id: fiction_m.pack_id.clone(),
+        pack_version: fiction_m.pack_version.to_string(),
         profile: prof("fiction.reference"),
         entity: fiction_quest,
         source_facet: "fiction:story-time".into(),
@@ -271,7 +276,7 @@ async fn hybrid_exact_lane_suite() {
         units: vec![SemanticMemoryUnitInput {
             unit_kind: "facet".into(),
             unit_ordinal: 0,
-            body: "fiction quest exact semantic match".into(),
+            body: "manuscript-v2-revised".into(),
             embedding: vec![1.0, 0.0],
         }],
         ..coding_batch.clone()

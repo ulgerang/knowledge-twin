@@ -12,30 +12,8 @@ use crate::types::*;
 /// AsOf ledger, and budget bounds.
 pub fn validate_request(req: &HybridQueryRequest) -> Result<(), QueryError> {
     validate_budget(&req.budget)?;
-
-    // --- Profiles ---
-    if req.filters.target_profiles.is_empty() {
-        return Err(QueryError::EmptyProfiles);
-    }
-    let mut seen_profiles: HashSet<&str> = HashSet::new();
-    for p in &req.filters.target_profiles {
-        let s = p.as_str();
-        if !seen_profiles.insert(s) {
-            return Err(QueryError::DuplicateProfile(s.to_string()));
-        }
-    }
-
-    // --- Scope roots ---
-    if req.filters.permitted_scope_roots.is_empty() {
-        return Err(QueryError::EmptyScopeRoots);
-    }
-    let mut seen_scopes: HashSet<uuid::Uuid> = HashSet::new();
-    for s in &req.filters.permitted_scope_roots {
-        let u = s.as_uuid();
-        if !seen_scopes.insert(u) {
-            return Err(QueryError::DuplicateScopeRoot(u.to_string()));
-        }
-    }
+    validate_hard_filters(&req.filters)?;
+    validate_type_constraint_budget(&req.filters, &req.budget)?;
 
     // --- Lanes ---
     if req.enabled_lanes.is_empty() {
@@ -63,19 +41,54 @@ pub fn validate_request(req: &HybridQueryRequest) -> Result<(), QueryError> {
             LaneKind::Semantic => (req.terms.semantic.is_some(), "semantic"),
             LaneKind::Graph => (!req.terms.graph_starts.is_empty(), "graph_starts"),
             LaneKind::External => (true, ""),
+            LaneKind::Fact => (req.terms.fact.is_some(), "fact"),
         };
         if !ok {
             return Err(QueryError::LaneMissingTerms { lane, requirement });
         }
     }
 
+    if request_has_fact(req) && req.filters.canonical_assertions_only {
+        return Err(QueryError::FactCanonicalOnly);
+    }
+    if let Some(fact) = &req.terms.fact {
+        for (field, value) in [
+            ("predicate", fact.predicate.as_str()),
+            ("projector_version", fact.projector_version.as_str()),
+            ("extraction_version", fact.extraction_version.as_str()),
+            ("normalization_version", fact.normalization_version.as_str()),
+            ("rule_set_version", fact.rule_set_version.as_str()),
+        ] {
+            if value.trim().is_empty() || (field == "predicate" && !value.contains(':')) {
+                return Err(QueryError::InvalidFactField(field));
+            }
+        }
+        if fact
+            .state
+            .as_ref()
+            .is_some_and(|s| !matches!(s.as_str(), "affirmed" | "negated" | "uncertain"))
+        {
+            return Err(QueryError::InvalidFactField("state"));
+        }
+        if let (Some(start), Some(end)) = (fact.event_time_start, fact.event_time_end)
+            && start >= end
+        {
+            return Err(QueryError::InvalidFactField("event_time"));
+        }
+        if fact.max_derivation_depth > FACT_HARD_MAX_DERIVATION_DEPTH {
+            return Err(QueryError::InvalidFactField("max_derivation_depth"));
+        }
+        if fact
+            .role
+            .as_ref()
+            .is_some_and(|role| role.trim().is_empty() || !role.contains(':'))
+        {
+            return Err(QueryError::InvalidFactField("role"));
+        }
+    }
+
     // --- Pack-owned facet and type constraints ---
-    for fc in req
-        .terms
-        .facet_constraints
-        .iter()
-        .chain(&req.filters.type_constraints)
-    {
+    for fc in req.terms.facet_constraints.iter() {
         let name = fc.facet.trim();
         if name.is_empty() || !name.contains(':') {
             return Err(QueryError::InvalidFacetName(fc.facet.clone()));
@@ -83,12 +96,6 @@ pub fn validate_request(req: &HybridQueryRequest) -> Result<(), QueryError> {
         if fc.allowed_values.is_empty() {
             return Err(QueryError::EmptyFacetValues(fc.facet.clone()));
         }
-    }
-    if req.filters.type_constraints.len() > req.budget.max_type_expansions as usize {
-        return Err(QueryError::TypeExpansionBudgetExceeded {
-            actual: req.filters.type_constraints.len(),
-            max: req.budget.max_type_expansions,
-        });
     }
 
     // --- FTS text ---
@@ -189,6 +196,164 @@ pub fn validate_request(req: &HybridQueryRequest) -> Result<(), QueryError> {
     Ok(())
 }
 
+/// Validate the reusable hard-filter subset shared by hybrid query and
+/// Working Memory.  Keeping this in one place prevents a task view from
+/// accidentally accepting a weaker permission/profile/type contract.
+pub fn validate_hard_filters(filters: &HardFilters) -> Result<(), QueryError> {
+    if filters.target_profiles.is_empty() {
+        return Err(QueryError::EmptyProfiles);
+    }
+    if filters.target_profiles.len() > HARD_FILTER_MAX_TARGET_PROFILES {
+        return Err(QueryError::HardFilterCardinalityExceeded {
+            field: "target_profiles",
+            max: HARD_FILTER_MAX_TARGET_PROFILES,
+            actual: filters.target_profiles.len(),
+        });
+    }
+    let mut profiles = HashSet::new();
+    for profile in &filters.target_profiles {
+        if !profiles.insert(profile.as_str()) {
+            return Err(QueryError::DuplicateProfile(profile.as_str().to_owned()));
+        }
+    }
+    if filters.permitted_scope_roots.is_empty() {
+        return Err(QueryError::EmptyScopeRoots);
+    }
+    if filters.permitted_scope_roots.len() > HARD_FILTER_MAX_SCOPE_ROOTS {
+        return Err(QueryError::HardFilterCardinalityExceeded {
+            field: "permitted_scope_roots",
+            max: HARD_FILTER_MAX_SCOPE_ROOTS,
+            actual: filters.permitted_scope_roots.len(),
+        });
+    }
+    let mut scopes = HashSet::new();
+    for scope in &filters.permitted_scope_roots {
+        if !scopes.insert(scope.as_uuid()) {
+            return Err(QueryError::DuplicateScopeRoot(scope.as_uuid().to_string()));
+        }
+    }
+    for constraint in &filters.type_constraints {
+        if constraint.facet.trim().is_empty() || !constraint.facet.contains(':') {
+            return Err(QueryError::InvalidFacetName(constraint.facet.clone()));
+        }
+        if constraint.allowed_values.is_empty() {
+            return Err(QueryError::EmptyFacetValues(constraint.facet.clone()));
+        }
+    }
+    Ok(())
+}
+
+fn validate_type_constraint_budget(
+    filters: &HardFilters,
+    budget: &QueryBudget,
+) -> Result<(), QueryError> {
+    if filters.type_constraints.len() > budget.max_type_expansions as usize {
+        return Err(QueryError::TypeExpansionBudgetExceeded {
+            actual: filters.type_constraints.len(),
+            max: budget.max_type_expansions,
+        });
+    }
+    Ok(())
+}
+
+/// Validate only the public, storage-free Working Memory contract.
+pub fn validate_working_memory_request(
+    req: &crate::types::WorkingMemoryRequest,
+) -> Result<(), QueryError> {
+    validate_budget(&req.budget)?;
+    validate_hard_filters(&req.filters)?;
+    validate_type_constraint_budget(&req.filters, &req.budget)?;
+    if req.task_key.trim().is_empty() {
+        return Err(QueryError::BlankTaskKey);
+    }
+    if req.task_key.len() > WORKING_MEMORY_HARD_MAX_TASK_KEY_BYTES {
+        return Err(QueryError::BlankTaskKey);
+    }
+    if req.filters.canonical_assertions_only {
+        return Err(QueryError::WorkingMemoryCanonicalOnly);
+    }
+    if req.lenses.is_empty()
+        || req.lenses.len() > WORKING_MEMORY_HARD_MAX_LENSES
+        || req.lenses.iter().any(|l| {
+            l.pack_id.trim().is_empty()
+                || l.pack_version.trim().is_empty()
+                || semver::Version::parse(&l.pack_version).is_err()
+                || l.lens_id.trim().is_empty()
+                || l.lens_version.trim().is_empty()
+                || !l.lens_id.contains(':')
+                || !l.lens_version.contains(':')
+        })
+    {
+        return Err(QueryError::InvalidLensSelections);
+    }
+    let mut selected = HashSet::new();
+    if !req
+        .lenses
+        .iter()
+        .all(|l| selected.insert((&l.pack_id, &l.pack_version, &l.lens_id, &l.lens_version)))
+    {
+        return Err(QueryError::InvalidLensSelections);
+    }
+    if req.selector.max_claims == 0
+        || req.selector.max_claims > req.budget.max_results
+        || req.selector.max_claims > WORKING_MEMORY_HARD_MAX_CLAIMS
+    {
+        return Err(QueryError::InvalidClaimSelector("max_claims"));
+    }
+    if req.selector.predicates.as_ref().is_some_and(|ps| {
+        ps.is_empty() || ps.iter().any(|p| p.trim().is_empty() || !p.contains(':'))
+    }) {
+        return Err(QueryError::InvalidClaimSelector("predicates"));
+    }
+    if let Some(endpoint) = &req.selector.endpoint {
+        match endpoint {
+            crate::types::ClaimEndpoint::Referent { referent_id }
+                if hex::decode(referent_id)
+                    .map_or(true, |id| id.len() != 32 || hex::encode(id) != *referent_id) =>
+            {
+                return Err(QueryError::InvalidClaimSelector("endpoint.referent"));
+            }
+            crate::types::ClaimEndpoint::Concept {
+                namespace,
+                id,
+                version,
+            } if namespace.trim().is_empty()
+                || !namespace.contains(':')
+                || id.trim().is_empty()
+                || version.trim().is_empty() =>
+            {
+                return Err(QueryError::InvalidClaimSelector("endpoint.concept"));
+            }
+            _ => {}
+        }
+    }
+    match &req.consistency {
+        QueryConsistency::Fresh { .. } => {
+            return Err(QueryError::InvalidClaimSelector(
+                "Fresh consistency is unavailable for Working Memory",
+            ));
+        }
+        QueryConsistency::AsOf {
+            boundary:
+                QueryBoundary::SourceRevision {
+                    source_identity,
+                    source_revision,
+                },
+        } if source_identity.trim().is_empty() || source_revision.trim().is_empty() => {
+            return Err(QueryError::BlankSourceRevisionBoundary);
+        }
+        QueryConsistency::AsOf {
+            boundary: QueryBoundary::LedgerSequence { ledger },
+        } if *ledger < 1 => return Err(QueryError::InvalidLedger),
+        _ => {}
+    }
+    Ok(())
+}
+
+fn request_has_fact(req: &HybridQueryRequest) -> bool {
+    req.enabled_lanes.contains(&LaneKind::Fact)
+}
+
 /// Validate an external candidate.
 ///
 /// Rejects disabled-lane use and malformed projection metadata. Staleness is
@@ -222,13 +387,18 @@ pub fn validate_external_candidate(
 }
 
 fn validate_budget(b: &QueryBudget) -> Result<(), QueryError> {
-    let checks: [(&'static str, u32, u32); 8] = [
+    let checks: [(&'static str, u32, u32); 9] = [
         (
             "max_elapsed_ms",
             b.max_elapsed_ms,
             BUDGET_HARD_MAX_ELAPSED_MS,
         ),
         ("max_results", b.max_results, BUDGET_HARD_MAX_RESULTS),
+        (
+            "max_candidates",
+            b.max_candidates,
+            BUDGET_HARD_MAX_CANDIDATES,
+        ),
         (
             "max_graph_depth",
             b.max_graph_depth,

@@ -13,4 +13,6 @@ mod validation;
 pub use error::QueryError;
 pub use fusion::{FusedEntity, FusionPolicy, LaneContribution, LaneRanking, fuse_rankings};
 pub use types::*;
-pub use validation::{validate_external_candidate, validate_request};
+pub use validation::{
+    validate_external_candidate, validate_request, validate_working_memory_request,
+};

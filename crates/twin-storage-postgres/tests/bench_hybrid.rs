@@ -542,6 +542,7 @@ async fn specialized_projection_benchmark() {
                 fts_text: None,
                 graph_starts: vec![],
                 semantic: None,
+                fact: None,
             },
         );
         let store = &store;
@@ -575,6 +576,7 @@ async fn specialized_projection_benchmark() {
                 fts_text: None,
                 graph_starts: vec![],
                 semantic: None,
+                fact: None,
             },
         );
         let store = &store;
@@ -605,6 +607,7 @@ async fn specialized_projection_benchmark() {
                 fts_text: Some("entity active".into()),
                 graph_starts: vec![],
                 semantic: None,
+                fact: None,
             },
         );
         let store = &store;
@@ -635,6 +638,7 @@ async fn specialized_projection_benchmark() {
                 fts_text: None,
                 graph_starts: vec![entity_3],
                 semantic: None,
+                fact: None,
             },
         );
         let store = &store;
@@ -677,6 +681,7 @@ async fn specialized_projection_benchmark() {
                 fts_text: Some("entity".into()),
                 graph_starts: vec![entity_3],
                 semantic: None,
+                fact: None,
             },
         );
         let store = &store;

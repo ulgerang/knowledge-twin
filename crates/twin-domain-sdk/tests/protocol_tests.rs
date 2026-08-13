@@ -29,6 +29,10 @@ fn manifest_intent() -> PackManifest {
         event_types: vec!["intent:proposed".into(), "intent:approved".into()],
         relation_types: vec!["intent:implements".into()],
         state_facets: vec!["intent:status".into()],
+        fact_predicates: vec![],
+        fact_roles: vec![],
+        fact_inference_policy: None,
+        lenses: vec![],
         authority_policy: "intent.approved/authority-v1".into(),
         query_policy: "intent.approved/query-default".into(),
         migrations: vec![],
@@ -47,6 +51,10 @@ fn manifest_structure() -> PackManifest {
         event_types: vec!["struct:observed".into()],
         relation_types: vec!["struct:depends_on".into()],
         state_facets: vec!["struct:status".into()],
+        fact_predicates: vec![],
+        fact_roles: vec![],
+        fact_inference_policy: None,
+        lenses: vec![],
         authority_policy: "structure.external/authority-v1".into(),
         query_policy: "structure.external/query-default".into(),
         migrations: vec![],
@@ -65,6 +73,10 @@ fn manifest_revision() -> PackManifest {
         event_types: vec!["rev:observed".into()],
         relation_types: vec!["rev:modifies".into()],
         state_facets: vec!["rev:status".into()],
+        fact_predicates: vec![],
+        fact_roles: vec![],
+        fact_inference_policy: None,
+        lenses: vec![],
         authority_policy: "observation.revision/authority-v1".into(),
         query_policy: "observation.revision/query-default".into(),
         migrations: vec![],
@@ -83,6 +95,10 @@ fn manifest_verification() -> PackManifest {
         event_types: vec!["verify:executed".into(), "verify:verified".into()],
         relation_types: vec!["verify:covers".into()],
         state_facets: vec!["verify:status".into()],
+        fact_predicates: vec![],
+        fact_roles: vec![],
+        fact_inference_policy: None,
+        lenses: vec![],
         authority_policy: "verification.deterministic/authority-v1".into(),
         query_policy: "verification.deterministic/query-default".into(),
         migrations: vec![],
@@ -101,6 +117,10 @@ fn manifest_with_chain() -> PackManifest {
         event_types: vec!["chain:created".into()],
         relation_types: vec!["chain:links".into()],
         state_facets: vec!["chain:status".into()],
+        fact_predicates: vec![],
+        fact_roles: vec![],
+        fact_inference_policy: None,
+        lenses: vec![],
         authority_policy: "chain.test/auth".into(),
         query_policy: "chain.test/query".into(),
         migrations: vec![
@@ -120,6 +140,80 @@ fn manifest_with_chain() -> PackManifest {
             },
         ],
     }
+}
+
+#[test]
+fn typed_fact_vocabulary_and_rules_are_strictly_namespaced() {
+    let mut manifest = manifest_intent();
+    manifest.fact_predicates = vec!["intent:role".into(), "intent:held_by".into()];
+    manifest.fact_inference_policy = Some(FactInferencePolicy {
+        policy_version: "intent:rules-v1".into(),
+        max_derivation_depth: 2,
+        max_derived_facts: 4,
+        rules: vec![FactInferenceRule::Inverse {
+            rule_id: "intent:inverse-role".into(),
+            predicate: "intent:role".into(),
+            inverse_predicate: "intent:held_by".into(),
+        }],
+    });
+    assert!(check_manifest_compatibility(&manifest).compatible);
+    manifest
+        .fact_inference_policy
+        .as_mut()
+        .expect("policy")
+        .rules = vec![FactInferenceRule::Inverse {
+        rule_id: "bad".into(),
+        predicate: "intent:role".into(),
+        inverse_predicate: "intent:missing".into(),
+    }];
+    assert!(!check_manifest_compatibility(&manifest).compatible);
+}
+
+#[test]
+fn typed_fact_policy_bounds_and_roles_are_rejected_deterministically() {
+    let mut manifest = manifest_intent();
+    manifest.fact_predicates = vec!["intent:role".into()];
+    manifest.fact_roles = vec!["intent:subject".into(), "intent:subject".into()];
+    manifest.fact_inference_policy = Some(FactInferencePolicy {
+        policy_version: "not-namespaced".into(),
+        max_derivation_depth: FACT_POLICY_HARD_MAX_DERIVATION_DEPTH + 1,
+        max_derived_facts: FACT_POLICY_HARD_MAX_DERIVED_FACTS + 1,
+        rules: vec![],
+    });
+    let report = check_manifest_compatibility(&manifest);
+    assert!(!report.compatible);
+    assert!(report.reasons.iter().any(|reason| matches!(
+        reason,
+        CompatibilityReason::DuplicateVocabulary { vocabulary_kind, entry }
+            if vocabulary_kind == "fact_roles" && entry == "intent:subject"
+    )));
+    assert!(report.reasons.iter().any(|reason| matches!(
+        reason,
+        CompatibilityReason::InvalidFactInferencePolicy { .. }
+    )));
+}
+
+#[test]
+fn lens_output_bounds_have_kernel_wide_caps() {
+    let mut manifest = manifest_intent();
+    manifest.lenses = vec![LensDeclaration {
+        lens_id: "intent:lens".into(),
+        lens_version: "intent:lens-v1".into(),
+        input_contract_version: "intent:lens-input-v1".into(),
+        output_contract_version: "intent:lens-output-v1".into(),
+        execution_kind: LensExecutionKind::Deterministic,
+        source_facets: vec!["intent:status".into()],
+        output_predicates: vec!["intent:interprets".into()],
+        max_claims_per_slice: LENS_HARD_MAX_CLAIMS_PER_SLICE,
+        max_claims_per_batch: LENS_HARD_MAX_CLAIMS_PER_BATCH,
+    }];
+    assert!(check_manifest_compatibility(&manifest).compatible);
+
+    manifest.lenses[0].max_claims_per_batch = LENS_HARD_MAX_CLAIMS_PER_BATCH + 1;
+    assert!(matches!(
+        check_manifest_compatibility(&manifest).reasons.as_slice(),
+        [CompatibilityReason::InvalidLensDeclaration { .. }]
+    ));
 }
 
 fn assert_not_compatible(m: &PackManifest) {

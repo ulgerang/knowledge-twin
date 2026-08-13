@@ -7,16 +7,28 @@
 //! Migrations live in [`migrations/`] and are embedded at compile time by the
 //! [`sqlx::migrate!`] macro.
 
+mod claim_projection;
 mod digest;
 mod error;
 mod hybrid;
 mod hybrid_asof;
+mod lens_projection;
 mod query;
 mod semantic_projection;
 mod store;
+mod typed_fact_projection;
+mod working_memory;
 
+pub use claim_projection::{
+    ClaimInput, ClaimProjectionBatch, ClaimProjectionReceipt, ClaimProjectionSink,
+    ClaimProjectionStore, EvidenceSliceInput, ReferentInput, evidence_slice_id, referent_id,
+};
 pub use error::StorageError;
 pub use hybrid::SourceReconciler;
+pub use lens_projection::{
+    LensProjectionCoverageSink, LensProjectionRunInput, LensProjectionRunReceipt,
+    LensProjectionStore, lens_projection_run_id,
+};
 pub use query::{
     ActiveRelationResult, ProjectionFreshness, RebuildReport, ScopeDescendant, SourceBoundary,
     StateFacetAsOf,
@@ -27,6 +39,13 @@ pub use semantic_projection::{
     semantic_query_projection_name,
 };
 pub use store::{EventReceipt, MAX_BATCH_EVENT_SUBMISSIONS, PostgresStore};
+pub use typed_fact_projection::{
+    FactInput, FactProjectionBatch, FactProjectionReceipt,
+    TYPED_FACT_COMPAT_INPUT_CONTRACT_VERSION, TYPED_FACT_COMPAT_LENS_ID,
+    TYPED_FACT_COMPAT_LENS_VERSION, TYPED_FACT_COMPAT_OUTPUT_CONTRACT_VERSION,
+    TYPED_FACT_SEGMENTATION_VERSION, TypedFactProjectionSink, TypedFactProjectionStore,
+    typed_fact_generator_version, typed_fact_projection_name,
+};
 
 use sqlx::PgPool;
 use sqlx::migrate::Migrator;
@@ -66,6 +85,10 @@ fn migration_sql() -> &'static str {
 fn semantic_migration_sql() -> &'static str {
     &MIGRATOR.migrations[1].sql
 }
+#[cfg(test)]
+fn typed_fact_migration_sql() -> &'static str {
+    &MIGRATOR.migrations[2].sql
+}
 
 /// Collapse runs of whitespace so column-type patterns can be matched without
 /// worrying about alignment spacing.
@@ -81,8 +104,8 @@ mod tests {
     // -- Basic metadata ---------------------------------------------------
 
     #[test]
-    fn migrator_embeds_both_migrations() {
-        assert_eq!(MIGRATOR.migrations.len(), 2);
+    fn migrator_embeds_all_migrations() {
+        assert_eq!(MIGRATOR.migrations.len(), 3);
     }
 
     #[test]
@@ -99,6 +122,18 @@ mod tests {
         assert!(sql.contains("REFERENCES events (ledger_sequence)"));
         assert!(sql.contains("ON DELETE CASCADE"));
         assert!(!sql.contains("CREATE EXTENSION"));
+    }
+    #[test]
+    fn evidence_claim_migration_is_source_bound() {
+        assert_eq!(MIGRATOR.migrations[2].version, 3);
+        let sql = typed_fact_migration_sql();
+        assert!(sql.contains("CREATE TABLE evidence_slices"));
+        assert!(sql.contains("CREATE TABLE claims"));
+        assert!(!sql.contains("CREATE TABLE typed_facts"));
+        assert!(sql.contains("REFERENCES events (ledger_sequence)"));
+        assert!(sql.contains("pack_id TEXT NOT NULL"));
+        assert!(sql.contains("pack_version TEXT NOT NULL"));
+        assert!(sql.contains("typed_fact_compatibility"));
     }
 
     #[test]

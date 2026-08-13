@@ -1,21 +1,27 @@
 //! AsOf consistency mode: reconstruct results solely from canonical tables
 //! at a historical boundary. Never reads `current_*` or `active_*` projections.
 
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
 use twin_core::{EntityId, ProfileNamespace, ScopeId};
 use twin_query::{
-    ConsistencyOutcome, DetailedExplanation, ExplanationLevel, ExternalCandidate, FusionPolicy,
-    GraphPathEvidence, HybridQueryRequest, HybridQueryResponse, LaneKind, LaneRankEvidence,
-    LaneRanking, MinimalExplanation, QueryBoundary, QueryResult, SemanticPolicyEvidence,
-    WatermarkEvidence, fuse_rankings,
+    ConsistencyOutcome, DetailedExplanation, ExplanationLevel, ExternalCandidate,
+    FactPolicyEvidence, FusionPolicy, GraphPathEvidence, HybridQueryRequest, HybridQueryResponse,
+    LaneKind, LaneRankEvidence, LaneRanking, MinimalExplanation, QueryBoundary, QueryResult,
+    SemanticPolicyEvidence, WatermarkEvidence, fuse_rankings,
 };
 
+use crate::claim_projection::{EvidenceSliceInput, evidence_slice_id};
 use crate::error::StorageError;
 use crate::semantic_projection::semantic_query_projection_name;
 use crate::store::PostgresStore;
+use crate::typed_fact_projection::{
+    FactInput, TYPED_FACT_COMPAT_INPUT_CONTRACT_VERSION, TYPED_FACT_COMPAT_OUTPUT_CONTRACT_VERSION,
+    projected_typed_fact_id, typed_fact_generator_version,
+};
 
 #[derive(sqlx::FromRow)]
 struct ScopeRow {
@@ -43,6 +49,135 @@ struct FacetValue {
 struct GraphEdge {
     subject_id: Uuid,
     object_id: Uuid,
+}
+#[derive(sqlx::FromRow)]
+struct FactCandidate {
+    entity_id: Uuid,
+    profile_namespace: String,
+    pack_id: String,
+    pack_version: String,
+    fact_id: Vec<u8>,
+    subject_value: serde_json::Value,
+    object_value: serde_json::Value,
+    role: Option<String>,
+    fact_state: String,
+    event_time_start: Option<time::OffsetDateTime>,
+    event_time_end: Option<time::OffsetDateTime>,
+    source_digest: Vec<u8>,
+    excerpt_digest: Vec<u8>,
+    source_text: String,
+    byte_start: i32,
+    byte_end: i32,
+    slice_id: Vec<u8>,
+    segmentation_version: String,
+    segment_metadata: serde_json::Value,
+    confidence: f64,
+    fact_projected: i64,
+    predicate: String,
+    source_facet: String,
+    source_set_seq: i64,
+    source_identity: String,
+    source_revision: String,
+    turn_ordinal: i32,
+    turn_role: String,
+    derivation_kind: String,
+    derivation_depth: i32,
+    parent_fact_id: Option<Vec<u8>>,
+    rule_id: Option<String>,
+    projector_version: String,
+    extraction_version: String,
+    normalization_version: String,
+    rule_set_version: String,
+    generator_version: String,
+    input_contract_version: String,
+    output_contract_version: String,
+    lens_contract_digest: Vec<u8>,
+}
+
+fn exact_typed_fact_identity(space: twin_core::SpaceId, row: &FactCandidate) -> bool {
+    let Ok(profile) = ProfileNamespace::new(&row.profile_namespace) else {
+        return false;
+    };
+    let (Ok(turn_ordinal), Ok(byte_start), Ok(byte_end), Ok(derivation_depth)) = (
+        u32::try_from(row.turn_ordinal),
+        u32::try_from(row.byte_start),
+        u32::try_from(row.byte_end),
+        u32::try_from(row.derivation_depth),
+    ) else {
+        return false;
+    };
+    if row.generator_version
+        != typed_fact_generator_version(
+            &row.projector_version,
+            &row.extraction_version,
+            &row.normalization_version,
+            &row.rule_set_version,
+        )
+        || row.input_contract_version != TYPED_FACT_COMPAT_INPUT_CONTRACT_VERSION
+        || row.output_contract_version != TYPED_FACT_COMPAT_OUTPUT_CONTRACT_VERSION
+    {
+        return false;
+    }
+    let Ok(fact_id): Result<[u8; 32], _> = row.fact_id.as_slice().try_into() else {
+        return false;
+    };
+    let Ok(contract_digest): Result<[u8; 32], _> = row.lens_contract_digest.as_slice().try_into()
+    else {
+        return false;
+    };
+    let parent = match &row.parent_fact_id {
+        Some(parent) => match parent.as_slice().try_into() {
+            Ok(parent) => Some(parent),
+            Err(_) => return false,
+        },
+        None => None,
+    };
+    let slice = EvidenceSliceInput {
+        source_set_seq: row.source_set_seq,
+        source_facet: row.source_facet.clone(),
+        segmentation_version: row.segmentation_version.clone(),
+        segment_metadata: row.segment_metadata.clone(),
+        byte_start,
+        byte_end,
+    };
+    if evidence_slice_id(space, &profile, EntityId::from_uuid(row.entity_id), &slice).as_slice()
+        != row.slice_id.as_slice()
+    {
+        return false;
+    }
+    let fact = FactInput {
+        subject: row.subject_value.clone(),
+        predicate: row.predicate.clone(),
+        object: row.object_value.clone(),
+        role: row.role.clone(),
+        state: row.fact_state.clone(),
+        event_time_start: row.event_time_start,
+        event_time_end: row.event_time_end,
+        turn_ordinal,
+        turn_role: row.turn_role.clone(),
+        byte_start,
+        byte_end,
+        confidence: row.confidence,
+    };
+    projected_typed_fact_id(
+        space,
+        &profile,
+        EntityId::from_uuid(row.entity_id),
+        &row.pack_id,
+        &row.pack_version,
+        &row.source_facet,
+        row.source_set_seq,
+        &row.projector_version,
+        &row.extraction_version,
+        &row.normalization_version,
+        &row.rule_set_version,
+        contract_digest,
+        &fact,
+        &row.derivation_kind,
+        derivation_depth,
+        parent.as_ref(),
+        row.rule_id.as_deref(),
+    ) == fact_id
 }
 
 struct Eligible {
@@ -278,9 +413,10 @@ pub(crate) async fn execute_asof_inner(
     } else {
         boundary_ledger
     };
-
     // ---- Build lane rankings ----
     let mut rankings: Vec<LaneRanking> = Vec::new();
+    let mut fact_evidence: HashMap<Uuid, FactPolicyEvidence> = HashMap::new();
+    let mut fact_candidates_truncated = false;
 
     // Exact
     if request.enabled_lanes.contains(&LaneKind::Exact) {
@@ -458,6 +594,83 @@ pub(crate) async fn execute_asof_inner(
         });
     }
 
+    // Historical fact evidence uses only facts whose source facet is the
+    // latest event for that facet at the resolved boundary.
+    if request.enabled_lanes.contains(&LaneKind::Fact)
+        && let Some(fact) = &request.terms.fact
+    {
+        let fact_generator = crate::typed_fact_projection::typed_fact_generator_version(
+            &fact.projector_version,
+            &fact.extraction_version,
+            &fact.normalization_version,
+            &fact.rule_set_version,
+        );
+        let mut rows: Vec<FactCandidate> = sqlx::query_as(
+            "SELECT tf.entity_id, tf.profile_namespace, source_event.pack_id, source_event.pack_version, tf.fact_id, tf.subject_value, tf.object_value, tf.role, tf.fact_state, tf.event_time_start, tf.event_time_end, tf.source_digest, tf.excerpt_digest, source_event.payload->>'value' AS source_text, tf.byte_start, tf.byte_end, es.slice_id, es.segmentation_version, es.segment_metadata, tf.confidence, COALESCE((SELECT pw.projected_ledger_seq FROM lens_projection_runs lpr JOIN lens_projection_run_readiness readiness ON readiness.run_id=lpr.run_id AND readiness.ready JOIN lens_projection_coverage lpc ON lpc.run_id=lpr.run_id AND lpc.source_set_seq=tf.source_set_seq JOIN typed_fact_source_membership member ON member.run_id=lpc.run_id AND member.source_set_seq=lpc.source_set_seq AND member.claim_id=tf.fact_id JOIN projection_watermarks pw ON pw.projection_name=('lens:' || encode(lpr.run_id,'hex')) AND pw.space_id=lpr.space_id AND pw.profile_namespace=lpr.profile_namespace WHERE lpr.space_id=tf.space_id AND lpr.profile_namespace=tf.profile_namespace AND lpr.pack_id=source_event.pack_id AND lpr.pack_version=source_event.pack_version AND lpr.lens_contract_digest=tf.lens_contract_digest AND lpr.lens_id=$18 AND lpr.lens_version=$19 AND lpr.generator_version=$17 AND lpr.input_contract_version=$20 AND lpr.output_contract_version=$21 ORDER BY lpr.canonical_boundary_seq DESC,lpr.run_id ASC LIMIT 1),0) AS fact_projected, tf.predicate, tf.source_facet, tf.source_set_seq, fact_source.identity AS source_identity, fact_revision.revision AS source_revision, tf.turn_ordinal, tf.turn_role, tf.derivation_kind, tf.derivation_depth, tf.parent_fact_id, tf.rule_id, tf.projector_version, tf.extraction_version, tf.normalization_version, tf.rule_set_version, typed_claim.generator_version, typed_claim.input_contract_version, typed_claim.output_contract_version, tf.lens_contract_digest \
+             FROM typed_facts tf JOIN claims typed_claim ON typed_claim.claim_id=tf.fact_id AND typed_claim.lens_id=$18 AND typed_claim.lens_version=$19 AND typed_claim.generator_version=$17 AND typed_claim.input_contract_version=$20 AND typed_claim.output_contract_version=$21 AND typed_claim.derivation_metadata @> jsonb_build_object('typed_fact_compatibility',true) \
+             JOIN events source_event ON source_event.ledger_sequence=tf.source_set_seq AND source_event.space_id=tf.space_id AND source_event.profile_namespace=tf.profile_namespace AND source_event.entity_id=tf.entity_id AND source_event.event_type='entity_state_facet_set' AND source_event.payload->>'facet'=tf.source_facet AND jsonb_typeof(source_event.payload->'value')='string' \
+             JOIN claim_evidence_links cel ON cel.claim_id=tf.fact_id \
+             JOIN evidence_slices es ON es.slice_id=cel.slice_id AND es.space_id=tf.space_id AND es.profile_namespace=tf.profile_namespace AND es.entity_id=tf.entity_id AND es.source_facet=tf.source_facet AND es.source_set_seq=tf.source_set_seq AND es.segmentation_version=$22 AND es.segment_metadata=jsonb_build_object('turn_ordinal',tf.turn_ordinal,'turn_role',tf.turn_role) AND es.byte_start=tf.byte_start AND es.byte_end=tf.byte_end AND es.source_digest=tf.source_digest AND es.excerpt_digest=tf.excerpt_digest AND es.projected_ledger_seq <= $4 \
+             JOIN sources fact_source ON fact_source.id=source_event.source_id \
+             JOIN source_revisions fact_revision ON fact_revision.id=source_event.source_revision_id AND fact_revision.source_id=source_event.source_id \
+             WHERE tf.space_id=$1 AND tf.profile_namespace=ANY($2) AND tf.entity_id=ANY($3) AND tf.source_set_seq <= $4 AND tf.projected_ledger_seq <= $4 AND tf.predicate=$5 AND ($6::jsonb IS NULL OR tf.subject_value=$6) AND ($7::jsonb IS NULL OR tf.object_value=$7) AND ($8::text IS NULL OR tf.role=$8) AND ($9::text IS NULL OR tf.fact_state=$9) AND tf.derivation_depth <= $10 AND tf.projector_version=$11 AND tf.extraction_version=$12 AND tf.normalization_version=$13 AND tf.rule_set_version=$14 AND ($15::timestamptz IS NULL OR COALESCE(tf.event_time_end, 'infinity'::timestamptz) > $15) AND ($16::timestamptz IS NULL OR COALESCE(tf.event_time_start, '-infinity'::timestamptz) < $16) AND (SELECT COUNT(*) FROM claim_evidence_links exact_links WHERE exact_links.claim_id=tf.fact_id)=1 AND NOT EXISTS (SELECT 1 FROM events newer WHERE newer.event_type='entity_state_facet_set' AND newer.space_id=tf.space_id AND newer.profile_namespace=tf.profile_namespace AND newer.entity_id=tf.entity_id AND newer.payload->>'facet'=tf.source_facet AND newer.ledger_sequence > tf.source_set_seq AND newer.ledger_sequence <= $4) ORDER BY tf.derivation_depth ASC, tf.confidence DESC, tf.fact_id ASC LIMIT $23",
+        ).bind(space).bind(&profiles).bind(&eligible_ids).bind(boundary_ledger).bind(&fact.predicate).bind(&fact.subject).bind(&fact.object).bind(&fact.role).bind(&fact.state).bind(fact.max_derivation_depth as i32).bind(&fact.projector_version).bind(&fact.extraction_version).bind(&fact.normalization_version).bind(&fact.rule_set_version).bind(fact.event_time_start).bind(fact.event_time_end).bind(&fact_generator).bind(crate::typed_fact_projection::TYPED_FACT_COMPAT_LENS_ID).bind(crate::typed_fact_projection::TYPED_FACT_COMPAT_LENS_VERSION).bind(crate::typed_fact_projection::TYPED_FACT_COMPAT_INPUT_CONTRACT_VERSION).bind(crate::typed_fact_projection::TYPED_FACT_COMPAT_OUTPUT_CONTRACT_VERSION).bind(crate::typed_fact_projection::TYPED_FACT_SEGMENTATION_VERSION).bind(i64::from(request.budget.max_candidates) + 1).fetch_all(pool).await?;
+        let candidate_budget = request.budget.max_candidates as usize;
+        if rows.len() > candidate_budget {
+            rows.truncate(candidate_budget);
+            fact_candidates_truncated = true;
+        }
+        let mut ranked = Vec::new();
+        let mut seen = HashSet::new();
+        for row in rows {
+            let source: [u8; 32] = Sha256::digest(row.source_text.as_bytes()).into();
+            let excerpt = row
+                .source_text
+                .get(row.byte_start as usize..row.byte_end as usize)
+                .map(|s| Sha256::digest(s.as_bytes()).to_vec());
+            if exact_typed_fact_identity(request.filters.target_space, &row)
+                && row.source_digest == source
+                && excerpt.as_ref().is_some_and(|d| d == &row.excerpt_digest)
+                && eligible.contains_key(&row.entity_id)
+                && seen.insert(row.entity_id)
+            {
+                fact_evidence.insert(
+                    row.entity_id,
+                    FactPolicyEvidence {
+                        evidence_authority: "candidate_projection".into(),
+                        predicate: row.predicate,
+                        source_facet: row.source_facet,
+                        source_set_seq: row.source_set_seq,
+                        source_identity: row.source_identity,
+                        source_revision: row.source_revision,
+                        source_digest: hex::encode(row.source_digest),
+                        turn_ordinal: row.turn_ordinal as u32,
+                        turn_role: row.turn_role,
+                        byte_start: row.byte_start as u32,
+                        byte_end: row.byte_end as u32,
+                        excerpt_digest: hex::encode(row.excerpt_digest),
+                        confidence: row.confidence,
+                        derivation_kind: row.derivation_kind,
+                        derivation_depth: row.derivation_depth as u32,
+                        parent_fact_id: row.parent_fact_id.map(hex::encode),
+                        rule_id: row.rule_id,
+                        projector_version: row.projector_version,
+                        extraction_version: row.extraction_version,
+                        normalization_version: row.normalization_version,
+                        rule_set_version: row.rule_set_version,
+                        lens_contract_digest: hex::encode(row.lens_contract_digest),
+                        projected_ledger_seq: row.fact_projected.min(boundary_ledger),
+                    },
+                );
+                ranked.push(EntityId::from_uuid(row.entity_id));
+            }
+        }
+        rankings.push(LaneRanking {
+            lane: LaneKind::Fact,
+            rankings: ranked,
+        });
+    }
+
     // Graph — BFS from canonical relation_lifecycle_history at boundary
     let mut graph_discoveries: HashMap<Uuid, (u32, Vec<Uuid>)> = HashMap::new();
     let mut graph_truncated = false;
@@ -606,8 +819,11 @@ pub(crate) async fn execute_asof_inner(
 
     // ---- Build results ----
     let mut results: Vec<QueryResult> = Vec::new();
-    let mut truncated = false;
+    let mut truncated = fact_candidates_truncated;
     let mut truncation_reasons: Vec<String> = Vec::new();
+    if fact_candidates_truncated {
+        truncation_reasons.push("max_candidates".into());
+    }
 
     for f in &fused {
         if results.len() >= request.budget.max_results as usize {
@@ -616,11 +832,15 @@ pub(crate) async fn execute_asof_inner(
             break;
         }
         let e = eligible.get(&f.entity_id.as_uuid()).expect("revalidated");
-        let projected = if f.matched_lanes.contains(&LaneKind::Semantic) {
-            semantic_projected
-        } else {
-            boundary_ledger
-        };
+        let mut projected = boundary_ledger;
+        if f.matched_lanes.contains(&LaneKind::Semantic) {
+            projected = projected.min(semantic_projected);
+        }
+        if f.matched_lanes.contains(&LaneKind::Fact)
+            && let Some(evidence) = fact_evidence.get(&f.entity_id.as_uuid())
+        {
+            projected = projected.min(evidence.projected_ledger_seq);
+        }
         let minimal = MinimalExplanation {
             matched_lanes: f.matched_lanes.clone(),
             source_identity: e.source_identity.clone(),
@@ -690,6 +910,11 @@ pub(crate) async fn execute_asof_inner(
             } else {
                 None
             },
+            fact_policy: f
+                .matched_lanes
+                .contains(&LaneKind::Fact)
+                .then(|| fact_evidence.get(&f.entity_id.as_uuid()).cloned())
+                .flatten(),
         });
     }
 

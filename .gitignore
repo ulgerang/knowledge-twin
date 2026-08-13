@@ -1,4 +1,7 @@
 /target/
+/.gjc/
+/.zcode/
+/.local/
 __pycache__/
 *.py[cod]
 /.knowledge-twin/

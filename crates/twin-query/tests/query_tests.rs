@@ -39,6 +39,7 @@ fn valid_request() -> HybridQueryRequest {
             fts_text: None,
             graph_starts: vec![],
             semantic: None,
+            fact: None,
         },
         enabled_lanes: vec![LaneKind::Exact],
         consistency: QueryConsistency::Fast,
@@ -60,6 +61,33 @@ fn semantic_terms() -> SemanticQueryTerms {
     }
 }
 
+fn valid_working_memory_request() -> WorkingMemoryRequest {
+    WorkingMemoryRequest {
+        task_key: "working-memory-test".into(),
+        filters: HardFilters {
+            target_space: sid(1),
+            target_profiles: vec![prof("test.profile")],
+            permitted_scope_roots: vec![scid(10)],
+            recursive_scopes: true,
+            type_constraints: vec![],
+            canonical_assertions_only: false,
+        },
+        consistency: QueryConsistency::Fast,
+        lenses: vec![LensSelection {
+            pack_id: "test.pack".into(),
+            pack_version: "1.0.0".into(),
+            lens_id: "test:lens".into(),
+            lens_version: "test:v1".into(),
+        }],
+        selector: ClaimSelector {
+            predicates: None,
+            endpoint: None,
+            max_claims: 1,
+        },
+        budget: QueryBudget::default(),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Serde roundtrip
 // ---------------------------------------------------------------------------
@@ -73,11 +101,195 @@ fn lane_kind_serde_roundtrip() {
         LaneKind::Semantic,
         LaneKind::Graph,
         LaneKind::External,
+        LaneKind::Fact,
     ] {
         let json = serde_json::to_string(&lane).expect("serialize");
         let back: LaneKind = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(lane, back);
     }
+}
+
+#[test]
+fn fact_lane_rejects_canonical_only_and_invalid_terms() {
+    let mut req = valid_request();
+    req.enabled_lanes = vec![LaneKind::Fact];
+    req.terms.fact = Some(FactQueryTerms {
+        predicate: "test:role".into(),
+        subject: None,
+        object: None,
+        role: None,
+        state: Some("affirmed".into()),
+        event_time_start: None,
+        event_time_end: None,
+        max_derivation_depth: 1,
+        projector_version: "p1".into(),
+        extraction_version: "e1".into(),
+        normalization_version: "n1".into(),
+        rule_set_version: "r1".into(),
+    });
+    assert!(validate_request(&req).is_ok());
+    req.filters.canonical_assertions_only = true;
+    assert!(matches!(
+        validate_request(&req),
+        Err(QueryError::FactCanonicalOnly)
+    ));
+
+    req.filters.canonical_assertions_only = false;
+    let fact = req.terms.fact.as_mut().expect("fact terms");
+    fact.max_derivation_depth = FACT_HARD_MAX_DERIVATION_DEPTH + 1;
+    assert!(matches!(
+        validate_request(&req),
+        Err(QueryError::InvalidFactField("max_derivation_depth"))
+    ));
+    let fact = req.terms.fact.as_mut().expect("fact terms");
+    fact.max_derivation_depth = 1;
+    fact.role = Some("not-namespaced".into());
+    assert!(matches!(
+        validate_request(&req),
+        Err(QueryError::InvalidFactField("role"))
+    ));
+}
+
+#[test]
+fn working_memory_rejects_malformed_referent_selectors() {
+    let mut request = valid_working_memory_request();
+    request.selector.endpoint = Some(ClaimEndpoint::Referent {
+        referent_id: "not-hex".into(),
+    });
+    assert!(matches!(
+        validate_working_memory_request(&request),
+        Err(QueryError::InvalidClaimSelector("endpoint.referent"))
+    ));
+
+    request.selector.endpoint = Some(ClaimEndpoint::Referent {
+        referent_id: "ab".repeat(31),
+    });
+    assert!(matches!(
+        validate_working_memory_request(&request),
+        Err(QueryError::InvalidClaimSelector("endpoint.referent"))
+    ));
+
+    request.selector.endpoint = Some(ClaimEndpoint::Referent {
+        referent_id: "AB".repeat(32),
+    });
+    assert!(matches!(
+        validate_working_memory_request(&request),
+        Err(QueryError::InvalidClaimSelector("endpoint.referent"))
+    ));
+}
+
+#[test]
+fn working_memory_rejects_malformed_concept_selectors() {
+    for (namespace, id, version) in [
+        ("", "concept", "v1"),
+        ("not-namespaced", "concept", "v1"),
+        ("test:concept", "", "v1"),
+        ("test:concept", "concept", ""),
+    ] {
+        let mut request = valid_working_memory_request();
+        request.selector.endpoint = Some(ClaimEndpoint::Concept {
+            namespace: namespace.into(),
+            id: id.into(),
+            version: version.into(),
+        });
+        assert!(matches!(
+            validate_working_memory_request(&request),
+            Err(QueryError::InvalidClaimSelector("endpoint.concept"))
+        ));
+    }
+}
+
+#[test]
+fn working_memory_accepts_valid_referent_and_concept_selectors() {
+    let mut request = valid_working_memory_request();
+    request.selector.endpoint = Some(ClaimEndpoint::Referent {
+        referent_id: "ab".repeat(32),
+    });
+    assert!(validate_working_memory_request(&request).is_ok());
+
+    request.selector.endpoint = Some(ClaimEndpoint::Concept {
+        namespace: "test:concept".into(),
+        id: "concept".into(),
+        version: "v1".into(),
+    });
+    assert!(validate_working_memory_request(&request).is_ok());
+}
+
+#[test]
+fn working_memory_accepts_valid_source_revision_asof_and_rejects_blank_boundary() {
+    let mut request = valid_working_memory_request();
+    request.consistency = QueryConsistency::AsOf {
+        boundary: QueryBoundary::SourceRevision {
+            source_identity: "source://test".into(),
+            source_revision: "revision-1".into(),
+        },
+    };
+    assert!(validate_working_memory_request(&request).is_ok());
+
+    request.consistency = QueryConsistency::AsOf {
+        boundary: QueryBoundary::SourceRevision {
+            source_identity: " ".into(),
+            source_revision: "revision-1".into(),
+        },
+    };
+    assert!(matches!(
+        validate_working_memory_request(&request),
+        Err(QueryError::BlankSourceRevisionBoundary)
+    ));
+}
+
+#[test]
+fn working_memory_protocol_ceilings_are_enforced_before_execution() {
+    let mut request = valid_working_memory_request();
+    request.task_key = "x".repeat(WORKING_MEMORY_HARD_MAX_TASK_KEY_BYTES + 1);
+    assert!(matches!(
+        validate_working_memory_request(&request),
+        Err(QueryError::BlankTaskKey)
+    ));
+
+    let mut request = valid_working_memory_request();
+    request.lenses = (0..=WORKING_MEMORY_HARD_MAX_LENSES)
+        .map(|index| LensSelection {
+            pack_id: "test.pack".into(),
+            pack_version: "1.0.0".into(),
+            lens_id: format!("test:lens-{index}"),
+            lens_version: "test:v1".into(),
+        })
+        .collect();
+    assert!(matches!(
+        validate_working_memory_request(&request),
+        Err(QueryError::InvalidLensSelections)
+    ));
+
+    let mut request = valid_working_memory_request();
+    request.selector.max_claims = WORKING_MEMORY_HARD_MAX_CLAIMS + 1;
+    assert!(matches!(
+        validate_working_memory_request(&request),
+        Err(QueryError::InvalidClaimSelector("max_claims"))
+    ));
+
+    let mut request = valid_working_memory_request();
+    request.budget.max_candidates = BUDGET_HARD_MAX_CANDIDATES + 1;
+    assert!(matches!(
+        validate_working_memory_request(&request),
+        Err(QueryError::BudgetTooLarge {
+            field: "max_candidates",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn working_memory_view_deserializes_without_truncation_reasons() {
+    let value = serde_json::json!({
+        "task_key": "legacy",
+        "claims": [],
+        "completeness": "incomplete",
+        "lens_completeness": [],
+        "truncated": false
+    });
+    let view: WorkingMemoryView = serde_json::from_value(value).expect("legacy view");
+    assert!(view.truncation_reasons.is_empty());
 }
 
 #[test]
@@ -118,6 +330,18 @@ fn budget_serde_roundtrip() {
     let json = serde_json::to_string(&b).expect("serialize");
     let back: QueryBudget = serde_json::from_str(&json).expect("deserialize");
     assert_eq!(b, back);
+
+    let mut legacy = serde_json::to_value(&b).expect("budget value");
+    legacy
+        .as_object_mut()
+        .expect("budget object")
+        .remove("max_candidates");
+    assert_eq!(
+        serde_json::from_value::<QueryBudget>(legacy)
+            .expect("legacy budget")
+            .max_candidates,
+        1_000
+    );
 }
 
 #[test]
@@ -131,6 +355,45 @@ fn external_candidate_serde_roundtrip() {
     let json = serde_json::to_string(&c).expect("serialize");
     let back: ExternalCandidate = serde_json::from_str(&json).expect("deserialize");
     assert_eq!(c, back);
+}
+
+#[test]
+fn fact_policy_evidence_roundtrip_exposes_candidate_confidence() {
+    let evidence = FactPolicyEvidence {
+        evidence_authority: "candidate_projection".into(),
+        predicate: "test:predicate".into(),
+        source_facet: "test:facet".into(),
+        source_set_seq: 7,
+        source_identity: "test://facet-source".into(),
+        source_revision: "facet-revision-v1".into(),
+        source_digest: "aa".repeat(32),
+        turn_ordinal: 1,
+        turn_role: "assistant".into(),
+        byte_start: 0,
+        byte_end: 4,
+        excerpt_digest: "bb".repeat(32),
+        confidence: 0.875,
+        derivation_kind: "extracted".into(),
+        derivation_depth: 0,
+        parent_fact_id: None,
+        rule_id: None,
+        projector_version: "projector-v1".into(),
+        extraction_version: "extractor-v1".into(),
+        normalization_version: "normalizer-v1".into(),
+        rule_set_version: "test:rules-v1".into(),
+        lens_contract_digest: "cc".repeat(32),
+        projected_ledger_seq: 9,
+    };
+    let json = serde_json::to_value(&evidence).expect("serialize Fact evidence");
+    assert_eq!(json["confidence"], serde_json::json!(0.875));
+    assert_eq!(
+        json["lens_contract_digest"],
+        serde_json::json!("cc".repeat(32))
+    );
+    assert_eq!(
+        serde_json::from_value::<FactPolicyEvidence>(json).expect("deserialize Fact evidence"),
+        evidence
+    );
 }
 
 #[test]
@@ -150,6 +413,7 @@ fn budget_defaults_are_conservative() {
     let b = QueryBudget::default();
     assert_eq!(b.max_elapsed_ms, 5_000);
     assert_eq!(b.max_results, 50);
+    assert_eq!(b.max_candidates, 1_000);
     assert_eq!(b.max_graph_depth, 3);
     assert_eq!(b.max_graph_nodes, 100);
     assert_eq!(b.max_graph_edges, 200);
@@ -205,6 +469,37 @@ fn duplicate_profiles_rejected() {
     assert!(matches!(
         validate_request(&req),
         Err(QueryError::DuplicateProfile(_))
+    ));
+}
+
+#[test]
+fn hard_filter_cardinality_is_bounded() {
+    let mut req = valid_request();
+    req.filters.target_profiles = (0..=HARD_FILTER_MAX_TARGET_PROFILES)
+        .map(|index| prof(&format!("profile.{index}")))
+        .collect();
+    assert!(matches!(
+        validate_request(&req),
+        Err(QueryError::HardFilterCardinalityExceeded {
+            field: "target_profiles",
+            ..
+        })
+    ));
+
+    let mut req = valid_request();
+    req.filters.permitted_scope_roots = (0..=HARD_FILTER_MAX_SCOPE_ROOTS)
+        .map(|index| {
+            ScopeId::from_uuid(uuid::Uuid::from_u128(
+                u128::try_from(index).expect("bounded index") + 1,
+            ))
+        })
+        .collect();
+    assert!(matches!(
+        validate_request(&req),
+        Err(QueryError::HardFilterCardinalityExceeded {
+            field: "permitted_scope_roots",
+            ..
+        })
     ));
 }
 
@@ -745,6 +1040,7 @@ fn detailed_explanation_optional() {
         },
         detailed_explanation: None,
         semantic_policy: None,
+        fact_policy: None,
     };
     let json = serde_json::to_string(&minimal).expect("serialize");
     let back: QueryResult = serde_json::from_str(&json).expect("deserialize");

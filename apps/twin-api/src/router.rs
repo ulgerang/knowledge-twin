@@ -37,5 +37,34 @@ pub fn build_router(store: PostgresStore, pool: PgPool) -> Router {
         .route("/v1/events", post(handlers::create_event))
         .route("/v1/events/batch", post(handlers::create_event_batch))
         .route("/v1/query", post(handlers::query))
+        .route("/v1/working-memory", post(handlers::working_memory))
+        .route(
+            "/v1/candidate-projections/claims",
+            post(handlers::candidate_claims),
+        )
+        .route(
+            "/v1/candidate-projections/lens-runs",
+            post(handlers::candidate_lens_run),
+        )
+        .route(
+            "/v1/candidate-projections/lens-runs/coverage",
+            post(handlers::candidate_lens_coverage),
+        )
+        .route(
+            "/v1/candidate-projections/lens-runs/finalize",
+            post(handlers::candidate_lens_finalize),
+        )
+        .route(
+            "/v1/candidate-projections/semantic",
+            post(handlers::candidate_semantic),
+        )
+        .route(
+            "/v1/candidate-projections/typed-facts",
+            post(handlers::candidate_typed_facts),
+        )
+        .route(
+            "/v1/candidate-projections/typed-facts/finalize",
+            post(handlers::candidate_typed_facts_finalize),
+        )
         .with_state(state)
 }

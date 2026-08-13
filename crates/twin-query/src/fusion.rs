@@ -53,6 +53,7 @@ impl FusionPolicy {
             (LaneKind::Semantic, 60),
             (LaneKind::Graph, 50),
             (LaneKind::External, 30),
+            (LaneKind::Fact, 70),
         ]
     }
 }
