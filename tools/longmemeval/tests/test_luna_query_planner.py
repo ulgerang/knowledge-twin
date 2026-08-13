@@ -110,12 +110,17 @@ class LunaQueryPlannerTests(unittest.TestCase):
 
     def test_unstable_or_invalid_output_falls_back_without_a_plan(self):
         planner_input = planner.safe_planner_input(source_record())
-        unstable = FakeProvider([valid_output("first aspect"), valid_output("second aspect")])
+        unstable = FakeProvider(
+            [valid_output("first aspect"), valid_output("second aspect")]
+        )
         artifact = planner.plan_artifact(planner_input, unstable, repeat_count=2)
         self.assertEqual(artifact["status"], "unstable")
         self.assertIsNone(artifact["plan"])
         self.assertEqual(
-            [item["retrieval_aspects"][0] for item in artifact["planner_evidence"]["attempt_plans"]],
+            [
+                item["retrieval_aspects"][0]
+                for item in artifact["planner_evidence"]["attempt_plans"]
+            ],
             ["first aspect", "second aspect"],
         )
 
@@ -133,6 +138,7 @@ class LunaQueryPlannerTests(unittest.TestCase):
         provider.schema_path = Path("/tmp/schema.json")
         command = provider.command(Path("/tmp/output.json"), Path("/tmp/empty"))
 
+        self.assertEqual(planner.DEFAULT_MODEL, "gpt-5.6-luna")
         self.assertIn("gpt-5.6-luna", command)
         self.assertIn("read-only", command)
         self.assertIn("--ephemeral", command)

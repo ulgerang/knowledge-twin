@@ -149,11 +149,20 @@ not an answerer and its output is never canonical.
 already PostgreSQL-eligible ranked candidates. It strips assistant text,
 replaces real corpus IDs with per-request tokens, supplies bounded user-memory
 units, and accepts only candidate/unit tokens that were actually supplied.
-Repeated calls use a versioned unique-coherent-component-or-intersection
-policy. A deterministic TF-IDF evidence graph can add a candidate only when
-two accepted anchors agree, and can remove only one isolated outlier from a
-stable five-item set. Invalid output, exhausted bounded retries, unknown
-tokens, and empty consensus preserve the original rank:
+Schema v4 asks the model to return bounded opaque evidence obligations and bind
+each evidence item to them. The evidence window accepts up to ten items and ten
+obligations so questions with more than five gold sessions become representable,
+while a separate five-token promotion constant keeps the displayed top-five
+and top-ten output semantics unchanged. Repeated calls must agree on intent, aggregation,
+and obligation kinds; only repeat-intersection bindings may cover the canonical
+obligations. Complete evidence is ordered by marginal obligation coverage,
+support, directness, and stable source rank. The executor does not parse the
+question with language-specific cues or stemming, and does not lexically add
+unselected candidates. Schema v4 supports only the `all` selection policy, so
+non-English questions are not filtered by an English aggregation router.
+Invalid output, unstable frames, incomplete coverage,
+exhausted bounded retries, unknown tokens, and empty consensus preserve the
+original rank:
 
 ```bash
 python3 tools/longmemeval/luna_candidate_reranker.py \
@@ -193,7 +202,8 @@ python3 tools/longmemeval/merge_ranked_outputs.py \
 
 Add `--require-luna-signature` when merging final Luna fragments. It rejects a
 missing or mismatched provider, model, prompt, schema, consensus, graph,
-candidate-bound, repeat, retry, or activation policy before copying bytes.
+evidence/obligation/promotion bound, candidate-bound, repeat, retry, or
+activation policy before copying bytes.
 Long Luna runs can likewise be partitioned with zero-based `--offset` and
 record-count `--limit`; merge rejects any overlap or gap.
 
@@ -208,3 +218,59 @@ The merge rejects duplicate, missing, or extra question IDs and any mismatch
 in model, memory-unit, fusion, weight, or source-watermark signature. It copies
 each ranked JSONL record byte-for-byte in the authoritative source order and
 prints the completed output hash.
+# Candidate Claim retrieval
+
+The historical baseline remains `--retrieval-mode fts` (the default).  To run
+the opt-in candidate projection experiment, use `--retrieval-mode claims` with
+a newly ingested corpus:
+
+```bash
+python3 tools/longmemeval/run_retrieval.py --dataset DATA.json --output claims.jsonl --retrieval-mode claims
+```
+
+Claims mode creates a Pack-owned external-projection Lens over UTF-8 user-turn
+spans, indexes normalized lexical tokens as candidate Claims, records coverage
+including zero-output transcripts, and reads them through Working Memory.  It
+is a lexical candidate index, not semantic fact or relation inference.  Its
+request/cost profile differs from FTS and results must be compared using the
+same corpus with no labels passed to extraction or ranking.
+
+## Adaptive Claim evidence routing
+
+`--retrieval-mode claims-evidence` first performs exactly the same Claim
+candidate retrieval as `claims`, then uses the bounded evidence adjudicator.
+Schema v4 supports only `--router-policy all`: every question reaches the same
+multilingual obligation extractor, and repeat disagreement or incomplete
+coverage preserves the original Claim ranking.
+
+```bash
+python3 tools/longmemeval/run_retrieval.py \
+  --dataset DATA.json --output claims-evidence.jsonl \
+  --retrieval-mode claims-evidence \
+  --reranker-model gpt-5.6-luna --reranker-reasoning-effort high \
+  --reranker-timeout-seconds 120 --reranker-candidate-count 50 \
+  --reranker-max-candidate-chars 4000 --reranker-repeat 2 \
+  --reranker-provider-retries 1 --reranker-min-support-strength 1
+```
+
+The provider receives only the question, question date, request-local candidate
+tokens, and bounded user-authored evidence from already eligible Claim results.
+It never receives the answer, answer-session IDs, question type, metrics, real
+corpus IDs, or assistant turns. Schema-invalid output, provider failure, empty
+consensus, and retry exhaustion preserve the original Claim rank. Optional
+`--reranker-temporal-partition` applies the shared deterministic date partition
+only after evidence adjudication.
+
+Candidate retrieval uses the larger of `--top-k` and
+`--reranker-candidate-count`, while the emitted result is still truncated to
+`--top-k`. This lets bounded evidence adjudication promote a relevant item that
+started below the requested output cutoff.
+
+Each composed result records `adaptive_memory_reranker` diagnostics, including
+the router decision and policy, provider/model/version, prompt and schema
+versions, safe-input digest, evidence or fallback status, and provider timing.
+This is a read-only benchmark task view: it cannot write canonical events,
+Claims, Referents, or entity merges. It remains an opt-in measurement path;
+the four-case regression result is recorded in
+`docs/acceptance/adaptive-memory-routing-evidence.md`, while a complete
+benchmark comparison still requires separate live measurement.

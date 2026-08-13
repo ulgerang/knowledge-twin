@@ -1,0 +1,16 @@
+{
+  "memory_type": "knowledge_twin",
+  "memory_params": {
+    "api_url": "http://127.0.0.1:8080",
+    "timeout_seconds": 60.0,
+    "retries": 3,
+    "batch_size": 64,
+    "trajectories_root_dir": null,
+    "index_params": {
+      "raw_state_slice_radius": 1
+    },
+    "retrieval_params": {
+      "raw_state_search_top_k": 6
+    }
+  }
+}

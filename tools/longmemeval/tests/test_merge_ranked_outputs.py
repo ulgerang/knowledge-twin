@@ -47,6 +47,10 @@ def record(request_key, model="model-1", luna_model=None, base_revision=None):
             "consensus_policy": "consensus-v1",
             "fusion_policy": "fusion-v1",
             "evidence_graph_policy": "graph-v1",
+            "obligation_policy": "obligation-v1",
+            "max_evidence_items": 10,
+            "max_obligations": 10,
+            "promoted_top_k": 5,
             "candidate_count": 50,
             "max_candidate_chars": 4000,
             "repeat_count": 2,
@@ -183,6 +187,39 @@ class MergeRankedOutputsTests(unittest.TestCase):
                     root / "mismatch.jsonl",
                     require_luna=True,
                 )
+
+    def test_required_luna_signature_rejects_bound_mismatches(self):
+        for field, value in (
+            ("max_evidence_items", 9),
+            ("max_obligations", 9),
+            ("promoted_top_k", 6),
+        ):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source = root / "source.jsonl"
+                first = root / "first.jsonl"
+                second = root / "second.jsonl"
+                write_jsonl(source, [{"question_id": "q1"}, {"question_id": "q2"}])
+                left = record("q1", luna_model="gpt-5.6-luna")
+                right = record("q2", luna_model="gpt-5.6-luna")
+                right["benchmark_diagnostics"]["luna_candidate_reranker"][field] = value
+                write_jsonl(first, [left])
+                write_jsonl(second, [right])
+                with self.assertRaisesRegex(ValueError, "policy mismatch"):
+                    merger.merge(
+                        source,
+                        [first, second],
+                        root / "mismatch.jsonl",
+                        require_luna=True,
+                    )
+
+    def test_required_luna_signature_rejects_old_fragment_without_bounds(self):
+        old = record("q1", luna_model="gpt-5.6-luna")
+        luna = old["benchmark_diagnostics"]["luna_candidate_reranker"]
+        for field in ("max_evidence_items", "max_obligations", "promoted_top_k"):
+            luna.pop(field)
+        with self.assertRaisesRegex(ValueError, "signature is missing"):
+            merger.ranking_signature(old, require_luna=True)
 
 
 if __name__ == "__main__":

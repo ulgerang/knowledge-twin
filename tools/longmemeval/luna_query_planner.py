@@ -16,16 +16,20 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-from typing import Any, Protocol, Sequence
+from typing import Any, Protocol
 
 try:
     from .codex_json_provider import (
-        DISABLED_FEATURES,
+        DISABLED_FEATURES as DISABLED_FEATURES,
         CodexCliJsonProvider,
         ProviderResult,
     )
 except ImportError:
-    from codex_json_provider import DISABLED_FEATURES, CodexCliJsonProvider, ProviderResult
+    from codex_json_provider import (
+        DISABLED_FEATURES as DISABLED_FEATURES,
+        CodexCliJsonProvider,
+        ProviderResult,
+    )
 
 
 PROMPT_VERSION = "luna-query-planner-v1"
@@ -288,7 +292,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", default=DEFAULT_MODEL)
-    parser.add_argument("--reasoning-effort", choices=("low", "medium", "high"), default="low")
+    parser.add_argument(
+        "--reasoning-effort", choices=("low", "medium", "high"), default="low"
+    )
     parser.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA)
     parser.add_argument("--timeout-seconds", type=int, default=180)
     parser.add_argument("--repeat", type=int, default=1)
@@ -325,9 +331,10 @@ def main() -> int:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         emitted = 0
         mode = "a" if args.resume else "w"
-        with args.input.open(encoding="utf-8") as source, args.output.open(
-            mode, encoding="utf-8"
-        ) as output:
+        with (
+            args.input.open(encoding="utf-8") as source,
+            args.output.open(mode, encoding="utf-8") as output,
+        ):
             for line_number, line in enumerate(source, start=1):
                 if not line.strip() or line_number <= args.offset:
                     continue
@@ -348,7 +355,9 @@ def main() -> int:
                 if args.limit is not None and emitted >= args.limit:
                     break
         if selected_ids - completed:
-            raise ValueError(f"question IDs not found: {sorted(selected_ids - completed)!r}")
+            raise ValueError(
+                f"question IDs not found: {sorted(selected_ids - completed)!r}"
+            )
         return 0
     except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as error:
         print(f"error: {error}", file=sys.stderr)

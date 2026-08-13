@@ -27,11 +27,12 @@ except ImportError:
     from semantic_projection import infer_temporal_range, parsed_date
 
 
-PROMPT_VERSION = "luna-candidate-evidence-v7"
-SCHEMA_VERSION = "luna-candidate-evidence-v2"
-CONSENSUS_POLICY = "coherent-component-or-intersection-v3"
-FUSION_POLICY = "consensus-then-anchored-direct-union-v2"
-EVIDENCE_GRAPH_POLICY = "two-anchor-tfidf-expansion-v4"
+PROMPT_VERSION = "luna-candidate-evidence-v9"
+SCHEMA_VERSION = "luna-candidate-evidence-v4"
+CONSENSUS_POLICY = "opaque-obligation-frame-consensus-v5"
+FUSION_POLICY = "stable-obligation-coverage-v4"
+EVIDENCE_GRAPH_POLICY = "disabled-for-obligation-schema-v5"
+OBLIGATION_POLICY = "opaque-obligation-coverage-v1"
 DEFAULT_MODEL = "gpt-5.6-luna"
 DEFAULT_SCHEMA = Path(__file__).with_name("luna_candidate_evidence.schema.json")
 INTENTS = {
@@ -43,64 +44,28 @@ INTENTS = {
 }
 AGGREGATIONS = {"none", "count_distinct", "set", "ordered", "latest"}
 SUPPORT_KINDS = {"direct", "strong_implication"}
-MAX_EVIDENCE_ITEMS = 5
+OBLIGATION_KINDS = {
+    "focused_fact",
+    "set_member",
+    "temporal_anchor",
+    "comparison_side",
+    "preference_evidence",
+    "assistant_evidence",
+    "update_state",
+}
+MAX_EVIDENCE_ITEMS = 10
+MAX_OBLIGATIONS = 10
+# Promotion bound: how many evidence-bound tokens may be lifted above the
+# original rank. This is decoupled from the evidence-window capacity so the
+# model can express up to ten obligations while the executor decides how many
+# lifted positions the benchmark output exposes. See
+# docs/architecture/longmemeval-obligation-reranker-next-steps.md.
+PROMOTED_TOP_K = 5
 MAX_INPUT_CANDIDATES = 64
-EVIDENCE_GRAPH_EXPANSION_THRESHOLD = 0.08
-EVIDENCE_GRAPH_PRUNING_THRESHOLD = 0.15
-EVIDENCE_GRAPH_MAX_EXPANSION_SOURCE_RANK = MAX_INPUT_CANDIDATES
 TEMPORAL_PARTITION_POLICY = "question-relative-date-partition-v1"
 TURN_BLOCK = re.compile(
     r"(?ms)^\[(user|assistant)\]\n(.*?)(?=\n\n\[(?:user|assistant)\]\n|\Z)"
 )
-WORD_TOKEN = re.compile(r"[a-z0-9]+")
-COHERENCE_STOPWORDS = {
-    "a",
-    "about",
-    "an",
-    "and",
-    "candidate",
-    "create",
-    "current",
-    "data",
-    "different",
-    "experience",
-    "event",
-    "for",
-    "from",
-    "have",
-    "help",
-    "history",
-    "instance",
-    "into",
-    "interested",
-    "lead",
-    "led",
-    "memory",
-    "my",
-    "need",
-    "new",
-    "of",
-    "on",
-    "or",
-    "personal",
-    "pretty",
-    "project",
-    "recent",
-    "recently",
-    "support",
-    "team",
-    "the",
-    "think",
-    "thinking",
-    "to",
-    "undertaking",
-    "use",
-    "using",
-    "user",
-    "with",
-    "work",
-    "working",
-}
 
 
 @dataclass(frozen=True)
@@ -136,18 +101,26 @@ class CandidatePack:
 
 
 @dataclass(frozen=True)
+class EvidenceObligation:
+    obligation_id: str
+    kind: str
+
+
+@dataclass(frozen=True)
 class EvidenceItem:
     candidate_token: str
     support_strength: int
     support_kind: str
     event_key: str
     evidence_unit_token: str
+    obligation_ids: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class EvidenceResponse:
     intent: str
     aggregation: str
+    obligations: tuple[EvidenceObligation, ...]
     evidence: tuple[EvidenceItem, ...]
 
 
@@ -354,27 +327,57 @@ def memory_unit_owners(reranker_input: RerankerInput) -> dict[str, str]:
 
 
 def validate_response(value: Any, reranker_input: RerankerInput) -> EvidenceResponse:
-    if not isinstance(value, dict) or set(value) != {"intent", "aggregation", "evidence"}:
+    expected_root = {"intent", "aggregation", "obligations", "evidence"}
+    if not isinstance(value, dict) or set(value) != expected_root:
         raise ValueError("evidence response has missing or additional properties")
     intent = value["intent"]
     aggregation = value["aggregation"]
+    raw_obligations = value["obligations"]
     raw_evidence = value["evidence"]
     if intent not in INTENTS:
         raise ValueError("evidence response has unsupported intent")
     if aggregation not in AGGREGATIONS:
         raise ValueError("evidence response has unsupported aggregation")
+    if not isinstance(raw_obligations, list) or len(raw_obligations) > MAX_OBLIGATIONS:
+        raise ValueError(f"obligations must contain at most {MAX_OBLIGATIONS} items")
     if not isinstance(raw_evidence, list) or len(raw_evidence) > MAX_EVIDENCE_ITEMS:
         raise ValueError(f"evidence must contain at most {MAX_EVIDENCE_ITEMS} items")
 
+    obligation_by_id: dict[str, EvidenceObligation] = {}
+    for position, raw_obligation in enumerate(raw_obligations):
+        if not isinstance(raw_obligation, dict) or set(raw_obligation) != {
+            "obligation_id",
+            "kind",
+        }:
+            raise ValueError(f"obligations[{position}] has invalid properties")
+        obligation_id = raw_obligation["obligation_id"]
+        kind = raw_obligation["kind"]
+        if (
+            not isinstance(obligation_id, str)
+            or re.fullmatch(r"o[0-9]{2}", obligation_id) is None
+        ):
+            raise ValueError("obligation_id must match oNN")
+        if obligation_id in obligation_by_id:
+            raise ValueError("obligation IDs must be distinct")
+        if kind not in OBLIGATION_KINDS:
+            raise ValueError("obligation kind is unsupported")
+        obligation_by_id[obligation_id] = EvidenceObligation(obligation_id, kind)
+    if raw_evidence and not obligation_by_id:
+        raise ValueError("evidence requires at least one obligation")
+
     owners = memory_unit_owners(reranker_input)
-    candidate_tokens = {candidate.candidate_token for candidate in reranker_input.candidates}
+    candidate_tokens = {
+        candidate.candidate_token for candidate in reranker_input.candidates
+    }
     evidence_by_token: dict[str, EvidenceItem] = {}
+    obligation_ids_by_token: dict[str, set[str]] = {}
     expected_keys = {
         "candidate_token",
         "support_strength",
         "support_kind",
         "event_key",
         "evidence_unit_token",
+        "obligation_ids",
     }
     for position, raw_item in enumerate(raw_evidence):
         if not isinstance(raw_item, dict) or set(raw_item) != expected_keys:
@@ -384,26 +387,48 @@ def validate_response(value: Any, reranker_input: RerankerInput) -> EvidenceResp
         support_kind = raw_item["support_kind"]
         event_key = raw_item["event_key"]
         evidence_unit_token = raw_item["evidence_unit_token"]
+        raw_obligation_ids = raw_item["obligation_ids"]
         if token not in candidate_tokens:
             raise ValueError(f"evidence[{position}] references an unknown token")
         if type(strength) is not int or not 1 <= strength <= 3:
             raise ValueError("support_strength must be an integer from 1 to 3")
         if support_kind not in SUPPORT_KINDS:
             raise ValueError("support_kind is unsupported")
-        if not isinstance(event_key, str) or not 1 <= len(normalized_text(event_key)) <= 120:
+        if (
+            not isinstance(event_key, str)
+            or not 1 <= len(normalized_text(event_key)) <= 120
+        ):
             raise ValueError("event_key must contain 1..120 characters")
         if owners.get(evidence_unit_token) != token:
             raise ValueError(
                 f"evidence[{position}] memory-unit token is unknown or belongs to another candidate"
             )
+        if (
+            not isinstance(raw_obligation_ids, list)
+            or not raw_obligation_ids
+            or len(raw_obligation_ids) > MAX_OBLIGATIONS
+            or any(not isinstance(item, str) for item in raw_obligation_ids)
+        ):
+            raise ValueError("obligation_ids must be a nonempty bounded string list")
+        obligation_ids = tuple(sorted(set(raw_obligation_ids)))
+        if len(obligation_ids) != len(raw_obligation_ids):
+            raise ValueError("obligation_ids must be distinct")
+        if any(item not in obligation_by_id for item in obligation_ids):
+            raise ValueError(f"evidence[{position}] references an unknown obligation")
         candidate = EvidenceItem(
             candidate_token=token,
             support_strength=strength,
             support_kind=support_kind,
             event_key=normalized_text(event_key),
             evidence_unit_token=evidence_unit_token,
+            obligation_ids=obligation_ids,
         )
         existing = evidence_by_token.get(token)
+        if existing is not None and existing.evidence_unit_token != evidence_unit_token:
+            raise ValueError(
+                "duplicate candidate evidence must reference the same memory-unit token"
+            )
+        obligation_ids_by_token.setdefault(token, set()).update(obligation_ids)
         candidate_key = (
             candidate.support_strength,
             candidate.support_kind == "direct",
@@ -420,14 +445,28 @@ def validate_response(value: Any, reranker_input: RerankerInput) -> EvidenceResp
         )
         if existing_key is None or candidate_key > existing_key:
             evidence_by_token[token] = candidate
+
     source_rank = {
         candidate.candidate_token: candidate.source_rank
         for candidate in reranker_input.candidates
     }
-    evidence = sorted(
-        evidence_by_token.values(), key=lambda item: source_rank[item.candidate_token]
+    evidence = []
+    for token in sorted(evidence_by_token, key=source_rank.__getitem__):
+        item = evidence_by_token[token]
+        evidence.append(
+            EvidenceItem(
+                candidate_token=item.candidate_token,
+                support_strength=item.support_strength,
+                support_kind=item.support_kind,
+                event_key=item.event_key,
+                evidence_unit_token=item.evidence_unit_token,
+                obligation_ids=tuple(sorted(obligation_ids_by_token[token])),
+            )
+        )
+    obligations = tuple(
+        sorted(obligation_by_id.values(), key=lambda item: item.obligation_id)
     )
-    return EvidenceResponse(intent, aggregation, tuple(evidence))
+    return EvidenceResponse(intent, aggregation, obligations, tuple(evidence))
 
 
 def parse_response(raw_output: str, reranker_input: RerankerInput) -> EvidenceResponse:
@@ -443,6 +482,7 @@ def canonical_response(response: EvidenceResponse) -> str:
         {
             "intent": response.intent,
             "aggregation": response.aggregation,
+            "obligations": [asdict(item) for item in response.obligations],
             "evidence": [asdict(item) for item in response.evidence],
         },
         ensure_ascii=False,
@@ -469,10 +509,40 @@ def reranker_prompt(reranker_input: RerankerInput) -> str:
     )
     return f"""You are an evidence extractor for personal-memory retrieval.
 
-Return only the JSON object required by the supplied schema. Do not answer the
-question. Select at most five candidate memories that contain direct evidence
-or a strong implication needed to answer it. Topical similarity alone is not
-support. For count and set questions, identify distinct supporting events.
+Return only the JSON object required by the supplied schema. Do not answer or
+translate the question. Understand the question in its original language and
+represent its evidence needs as opaque obligations. Select at most ten
+candidate memories that contain direct evidence or a strong implication needed
+to answer it. Topical similarity alone is not support.
+
+Create one obligation for each independently necessary fact or event. Use
+set_member for each distinct supporting event in a count or set, one
+comparison_side for each side of a comparison, and one temporal_anchor for
+each independently necessary event in a temporal calculation or ordering.
+Use focused_fact, preference_evidence, assistant_evidence, or update_state for
+their corresponding evidence needs. Assign opaque IDs o01 through o10. IDs
+exist only to link evidence items within this response: do not put descriptions
+or translations in an obligation. Every evidence item
+must list every obligation it supports. An obligation may remain uncovered
+when no supplied candidate supports it; never invent evidence to cover it.
+
+For repeat stability, order obligations by the earliest supplied candidate
+source position that supports them, then by kind, before assigning IDs. When
+two obligations have the same kind, keep them distinct when they represent
+different events or comparison sides.
+
+Use this classification precedence consistently in every language:
+1. A question that needs event dates, duration, recency, or temporal order uses
+   intent temporal. Use aggregation ordered for event ordering and
+   temporal_anchor obligations for every needed event, even when the wording
+   compares two events. Do not use comparison_side for a temporal ordering.
+2. A non-temporal comparison uses intent comparison and comparison_side.
+3. A count or exhaustive collection uses intent collection, aggregation
+   count_distinct or set, and distinct set_member obligations.
+4. Otherwise use intent focused_lookup or update and the narrowest matching
+   focused_fact, preference_evidence, assistant_evidence, or update_state
+   obligation kind.
+
 Return each candidate_token at most once, even when one candidate mentions
 multiple relevant facts; keep only its strongest single excerpt.
 
@@ -510,7 +580,7 @@ memory-unit token.
 
 This is evidence-session retrieval, not answer generation. For a count or set,
 return every distinct candidate session that contains any supporting instance,
-up to the five-item schema bound. Do not stop because other candidates already
+up to the ten-item schema bound. Do not stop because other candidates already
 seem sufficient to compute the answer, and do not merge supporting facts from
 different candidate sessions into one evidence item.
 
@@ -520,209 +590,114 @@ inside its strings:
 """
 
 
-def coherence_stem(token: str) -> str:
-    if token in {"analysis", "analyze", "analyzed", "analyzing", "analytical"}:
-        return "analysis"
-    if len(token) > 5 and token.endswith("ing"):
-        token = token[:-3]
-    elif len(token) > 4 and token.endswith("ed"):
-        token = token[:-2]
-    elif len(token) > 4 and token.endswith("s"):
-        token = token[:-1]
-    if token.endswith("ly") and len(token) > 4:
-        token = token[:-2]
-    return token
-
-
-def coherence_terms(value: str) -> set[str]:
-    return {
-        coherence_stem(token)
-        for token in WORD_TOKEN.findall(value.casefold())
-        if coherence_stem(token) not in COHERENCE_STOPWORDS
-    }
-
-
-def coherence_components(
-    responses: Sequence[EvidenceResponse], question: str
-) -> list[list[str]]:
-    excluded = coherence_terms(question) | COHERENCE_STOPWORDS
-    terms_by_token: dict[str, set[str]] = {}
-    for response in responses:
-        for item in response.evidence:
-            terms = coherence_terms(item.event_key) - excluded
-            terms_by_token.setdefault(item.candidate_token, set()).update(terms)
-
-    neighbors = {token: set() for token in terms_by_token}
-    tokens = sorted(terms_by_token)
-    for position, left in enumerate(tokens):
-        for right in tokens[position + 1 :]:
-            if terms_by_token[left] & terms_by_token[right]:
-                neighbors[left].add(right)
-                neighbors[right].add(left)
-
-    components: list[list[str]] = []
-    remaining = set(tokens)
-    while remaining:
-        root = min(remaining)
-        stack = [root]
-        component: set[str] = set()
-        while stack:
-            token = stack.pop()
-            if token in component:
-                continue
-            component.add(token)
-            stack.extend(sorted(neighbors[token] - component, reverse=True))
-        remaining -= component
-        components.append(sorted(component))
-    return sorted(components, key=lambda item: (-len(item), item))
-
-
-def candidate_tfidf_vectors(
-    reranker_input: RerankerInput,
-) -> dict[str, dict[str, float]]:
-    """Build a question-term-free lexical projection from supplied user memory."""
-    excluded = coherence_terms(reranker_input.question) | COHERENCE_STOPWORDS
-    counts_by_token: dict[str, Counter[str]] = {}
-    document_frequency: Counter[str] = Counter()
-    for candidate in reranker_input.candidates:
-        counts = Counter(
-            term
-            for unit in candidate.memory_units
-            for term in coherence_terms(unit.text)
-            if term not in excluded
-        )
-        counts_by_token[candidate.candidate_token] = counts
-        document_frequency.update(counts.keys())
-
-    document_count = len(counts_by_token)
-    vectors: dict[str, dict[str, float]] = {}
-    for token, counts in counts_by_token.items():
-        weighted = {
-            term: (1.0 + math.log(count))
-            * math.log((document_count + 1.0) / (document_frequency[term] + 1.0))
-            for term, count in counts.items()
-        }
-        norm = math.sqrt(sum(value * value for value in weighted.values()))
-        vectors[token] = (
-            {term: value / norm for term, value in weighted.items()}
-            if norm > 0.0
-            else {}
-        )
-    return vectors
-
-
-def vector_similarity(left: dict[str, float], right: dict[str, float]) -> float:
-    if len(left) > len(right):
-        left, right = right, left
-    return sum(value * right.get(term, 0.0) for term, value in left.items())
-
-
-def token_components(
-    tokens: Sequence[str],
-    similarities: dict[tuple[str, str], float],
-    threshold: float,
-) -> list[list[str]]:
-    neighbors = {token: set() for token in tokens}
-    for position, left in enumerate(tokens):
-        for right in tokens[position + 1 :]:
-            key = tuple(sorted((left, right)))
-            if similarities.get(key, 0.0) >= threshold:
-                neighbors[left].add(right)
-                neighbors[right].add(left)
-    components: list[list[str]] = []
-    remaining = set(tokens)
-    while remaining:
-        stack = [min(remaining)]
-        component: set[str] = set()
-        while stack:
-            token = stack.pop()
-            if token in component:
-                continue
-            component.add(token)
-            stack.extend(sorted(neighbors[token] - component, reverse=True))
-        remaining -= component
-        components.append(sorted(component))
-    return sorted(components, key=lambda item: (-len(item), item))
-
-
-def adjust_evidence_graph(
-    reranker_input: RerankerInput,
-    selected_tokens: Sequence[str],
-    consensus_mode: str | None,
-) -> tuple[list[str], dict[str, Any]]:
-    """Conservatively prune one outlier and recover repeated evidence sessions.
-
-    Expansion requires agreement with two independently selected anchors. It
-    therefore cannot promote a merely topical neighbor of one model choice.
-    The stable five-item pruning rule applies only to a unique four-item
-    component, leaving variable repeat consensus untouched.
-    """
-    source_rank = {
-        candidate.candidate_token: candidate.source_rank
-        for candidate in reranker_input.candidates
-    }
-    vectors = candidate_tfidf_vectors(reranker_input)
-    similarities: dict[tuple[str, str], float] = {}
-    tokens = list(vectors)
-    for position, left in enumerate(tokens):
-        for right in tokens[position + 1 :]:
-            similarities[tuple(sorted((left, right)))] = vector_similarity(
-                vectors[left], vectors[right]
-            )
-
-    kept = list(selected_tokens)
-    pruned: list[str] = []
-    selected_components = token_components(
-        kept, similarities, EVIDENCE_GRAPH_PRUNING_THRESHOLD
+def obligation_frame_signature(
+    response: EvidenceResponse,
+) -> tuple[str, str, tuple[str, ...]]:
+    """Compare semantic frame structure without trusting language or model text."""
+    return (
+        response.intent,
+        response.aggregation,
+        tuple(sorted(item.kind for item in response.obligations)),
     )
-    if (
-        consensus_mode == "stable-membership-intersection"
-        and len(kept) == MAX_EVIDENCE_ITEMS
-        and selected_components
-        and len(selected_components[0]) == MAX_EVIDENCE_ITEMS - 1
-        and (
-            len(selected_components) == 1
-            or len(selected_components[0]) > len(selected_components[1])
-        )
-    ):
-        retained = set(selected_components[0])
-        pruned = [token for token in kept if token not in retained]
-        kept = [token for token in kept if token in retained]
 
-    expansion_candidates: list[tuple[int, float, int, str]] = []
-    kept_set = set(kept)
-    for token in tokens:
-        if (
-            token in kept_set
-            or token in pruned
-            or source_rank[token] > EVIDENCE_GRAPH_MAX_EXPANSION_SOURCE_RANK
-        ):
-            continue
-        linked_scores = [
-            similarities.get(tuple(sorted((token, anchor))), 0.0)
-            for anchor in kept
-        ]
-        linked_scores = [
-            score
-            for score in linked_scores
-            if score >= EVIDENCE_GRAPH_EXPANSION_THRESHOLD
-        ]
-        if len(linked_scores) >= 2:
-            expansion_candidates.append(
-                (-len(linked_scores), -max(linked_scores), source_rank[token], token)
-            )
-    expansion_candidates.sort()
-    capacity = max(0, MAX_EVIDENCE_ITEMS - len(kept))
-    expanded = [item[3] for item in expansion_candidates[:capacity]]
-    adjusted = kept + expanded
-    return adjusted, {
-        "policy": EVIDENCE_GRAPH_POLICY,
-        "expansion_threshold": EVIDENCE_GRAPH_EXPANSION_THRESHOLD,
-        "pruning_threshold": EVIDENCE_GRAPH_PRUNING_THRESHOLD,
-        "max_expansion_source_rank": EVIDENCE_GRAPH_MAX_EXPANSION_SOURCE_RANK,
-        "selected_components": selected_components,
-        "pruned_tokens": pruned,
-        "expanded_tokens": expanded,
+
+def canonical_obligation_view(
+    response: EvidenceResponse,
+    source_rank: dict[str, int],
+) -> tuple[tuple[EvidenceObligation, ...], dict[str, set[str]]]:
+    """Canonicalize opaque IDs while treating same-kind obligations as symmetric."""
+    tokens_by_id = {
+        obligation.obligation_id: sorted(
+            (
+                item.candidate_token
+                for item in response.evidence
+                if obligation.obligation_id in item.obligation_ids
+            ),
+            key=source_rank.__getitem__,
+        )
+        for obligation in response.obligations
+    }
+    ordered = sorted(
+        response.obligations,
+        key=lambda obligation: (
+            obligation.kind,
+            min(
+                (
+                    source_rank[token]
+                    for token in tokens_by_id[obligation.obligation_id]
+                ),
+                default=MAX_INPUT_CANDIDATES + 1,
+            ),
+            tuple(tokens_by_id[obligation.obligation_id]),
+            obligation.obligation_id,
+        ),
+    )
+    canonical_id_by_original = {
+        obligation.obligation_id: f"o{position:02d}"
+        for position, obligation in enumerate(ordered, start=1)
+    }
+    canonical_obligations = tuple(
+        EvidenceObligation(
+            canonical_id_by_original[obligation.obligation_id], obligation.kind
+        )
+        for obligation in ordered
+    )
+    assignments = {
+        item.candidate_token: {
+            canonical_id_by_original[obligation_id]
+            for obligation_id in item.obligation_ids
+        }
+        for item in response.evidence
+    }
+    return canonical_obligations, assignments
+
+
+def obligation_coverage_order(
+    response: EvidenceResponse,
+    source_rank: dict[str, int],
+    min_support_strength: int,
+) -> tuple[list[str], dict[str, Any]]:
+    """Order evidence by marginal opaque-obligation coverage, never by text."""
+    accepted = [
+        item
+        for item in response.evidence
+        if item.support_strength >= min_support_strength
+    ]
+    required = {item.obligation_id for item in response.obligations}
+    uncovered = set(required)
+    remaining = list(accepted)
+    ordered: list[EvidenceItem] = []
+    while uncovered and remaining:
+        winner = max(
+            remaining,
+            key=lambda item: (
+                len(set(item.obligation_ids) & uncovered),
+                item.support_strength,
+                item.support_kind == "direct",
+                -source_rank[item.candidate_token],
+            ),
+        )
+        if not set(winner.obligation_ids) & uncovered:
+            break
+        ordered.append(winner)
+        remaining.remove(winner)
+        uncovered -= set(winner.obligation_ids)
+    remaining.sort(
+        key=lambda item: (
+            -item.support_strength,
+            item.support_kind != "direct",
+            source_rank[item.candidate_token],
+        )
+    )
+    ordered.extend(remaining)
+    covered = sorted(required - uncovered)
+    return [item.candidate_token for item in ordered], {
+        "policy": OBLIGATION_POLICY,
+        "status": "complete" if not uncovered and required else "incomplete",
+        "required_obligation_ids": sorted(required),
+        "covered_obligation_ids": covered,
+        "uncovered_obligation_ids": sorted(uncovered),
+        "ordered_tokens": [item.candidate_token for item in ordered],
     }
 
 
@@ -771,6 +746,7 @@ def consensus_evidence(
                     continue
                 return None, {
                     "status": "error",
+                    "obligation_frame_status": "unavailable",
                     "output_digests": output_digests,
                     "elapsed_ms": [round(value, 3) for value in elapsed_ms],
                     "error_type": type(error).__name__,
@@ -781,46 +757,63 @@ def consensus_evidence(
                     ],
                 }
 
-    token_sets = [
-        {item.candidate_token for item in response.evidence} for response in responses
-    ]
-    intersection_tokens = set.intersection(*token_sets) if token_sets else set()
-    components = coherence_components(responses, reranker_input.question)
-    unique_component = (
-        components[0]
-        if components
-        and len(components[0]) >= 2
-        and (len(components) == 1 or len(components[0]) > len(components[1]))
-        else None
+    frame_signatures = [obligation_frame_signature(response) for response in responses]
+    stable_frame = bool(frame_signatures) and all(
+        signature == frame_signatures[0] for signature in frame_signatures[1:]
     )
-    stable_membership = bool(token_sets) and all(
-        token_set == token_sets[0] for token_set in token_sets[1:]
-    )
-    if repeat_count == 1:
-        consensus_tokens = token_sets[0]
-        consensus_mode = "single-valid-output"
-    elif stable_membership:
-        consensus_tokens = intersection_tokens
-        consensus_mode = "stable-membership-intersection"
-    elif unique_component is not None:
-        consensus_tokens = set(unique_component)
-        consensus_mode = "unique-largest-coherent-component"
-    else:
-        consensus_tokens = intersection_tokens
-        consensus_mode = "intersection-fallback"
+    diagnostics = {
+        "output_digests": output_digests,
+        "elapsed_ms": [round(value, 3) for value in elapsed_ms],
+        "error_type": None,
+        "error_message": None,
+        "provider_failures": provider_failures,
+        "attempts": [json.loads(canonical_response(item)) for item in responses],
+        "obligation_frame_signatures": [
+            {
+                "intent": intent,
+                "aggregation": aggregation,
+                "obligation_kinds": list(kinds),
+            }
+            for intent, aggregation, kinds in frame_signatures
+        ],
+    }
+    if not stable_frame:
+        return None, {
+            **diagnostics,
+            "status": "unstable_obligation_frame",
+            "obligation_frame_status": "unstable",
+            "consensus_mode": "original-rank-fallback",
+        }
+
     source_rank = {
         candidate.candidate_token: candidate.source_rank
         for candidate in reranker_input.candidates
     }
+    canonical_views = [
+        canonical_obligation_view(response, source_rank) for response in responses
+    ]
+    canonical_obligations = canonical_views[0][0]
+    assignments_by_response = [view[1] for view in canonical_views]
     evidence_by_response = [
         {item.candidate_token: item for item in response.evidence}
         for response in responses
     ]
+    token_sets = [set(items) for items in evidence_by_response]
+    consensus_tokens = (
+        token_sets[0] if repeat_count == 1 else set.intersection(*token_sets)
+    )
+    consensus_mode = (
+        "single-valid-output" if repeat_count == 1 else "stable-obligation-intersection"
+    )
+
     consensus: list[EvidenceItem] = []
     for token in sorted(consensus_tokens, key=source_rank.__getitem__):
-        items = [by_token[token] for by_token in evidence_by_response if token in by_token]
-        unit_tokens = sorted(item.evidence_unit_token for item in items)
-        event_keys = sorted(item.event_key for item in items)
+        items = [by_token[token] for by_token in evidence_by_response]
+        stable_ids = set.intersection(
+            *(assignments[token] for assignments in assignments_by_response)
+        )
+        if not stable_ids:
+            continue
         consensus.append(
             EvidenceItem(
                 candidate_token=token,
@@ -830,57 +823,36 @@ def consensus_evidence(
                     if all(item.support_kind == "direct" for item in items)
                     else "strong_implication"
                 ),
-                event_key=event_keys[0],
-                evidence_unit_token=unit_tokens[0],
+                event_key=min(item.event_key for item in items),
+                evidence_unit_token=min(item.evidence_unit_token for item in items),
+                obligation_ids=tuple(sorted(stable_ids)),
             )
         )
     response = EvidenceResponse(
         intent=responses[0].intent,
         aggregation=responses[0].aggregation,
+        obligations=canonical_obligations,
         evidence=tuple(consensus),
     )
-    anchored_direct_tokens: list[str] = []
-    stable_semantics = all(
-        item.intent == responses[0].intent
-        and item.aggregation == responses[0].aggregation
-        for item in responses[1:]
-    )
-    repeated_anchors = intersection_tokens & consensus_tokens
-    if stable_semantics and repeated_anchors:
-        corroborated: Counter[str] = Counter()
-        for by_token in evidence_by_response:
-            has_direct_anchor = any(
-                token in by_token
-                and by_token[token].support_kind == "direct"
-                and by_token[token].support_strength == 3
-                for token in repeated_anchors
-            )
-            if not has_direct_anchor:
-                continue
-            for token, item in by_token.items():
-                if (
-                    token not in consensus_tokens
-                    and item.support_kind == "direct"
-                    and item.support_strength == 3
-                ):
-                    corroborated[token] += 1
-        capacity = max(0, MAX_EVIDENCE_ITEMS - len(consensus))
-        anchored_direct_tokens = sorted(
-            corroborated,
-            key=lambda token: (-corroborated[token], source_rank[token]),
-        )[:capacity]
-    status = "accepted" if consensus else "empty_consensus"
+    required_ids = {item.obligation_id for item in canonical_obligations}
+    covered_ids = {
+        obligation_id for item in consensus for obligation_id in item.obligation_ids
+    }
+    coverage_complete = bool(required_ids) and required_ids <= covered_ids
+    if coverage_complete and consensus:
+        status = "accepted"
+    elif consensus:
+        status = "incomplete_obligation_coverage"
+    else:
+        status = "empty_consensus"
     return response, {
+        **diagnostics,
         "status": status,
+        "obligation_frame_status": "stable",
         "consensus_mode": consensus_mode,
-        "coherence_components": components,
-        "output_digests": output_digests,
-        "elapsed_ms": [round(value, 3) for value in elapsed_ms],
-        "error_type": None,
-        "error_message": None,
-        "provider_failures": provider_failures,
-        "anchored_direct_tokens": anchored_direct_tokens,
-        "attempts": [json.loads(canonical_response(item)) for item in responses],
+        "required_obligation_ids": sorted(required_ids),
+        "covered_obligation_ids": sorted(covered_ids),
+        "uncovered_obligation_ids": sorted(required_ids - covered_ids),
     }
 
 
@@ -900,37 +872,52 @@ def rerank_pack(
     original_ids = list(pack.ranked_keys)
     if response is None:
         return original_ids, run_evidence
+
+    run_evidence = dict(run_evidence)
+    run_evidence["consensus"] = json.loads(canonical_response(response))
+    if run_evidence.get("status") != "accepted":
+        run_evidence["obligation_coverage"] = {
+            "policy": OBLIGATION_POLICY,
+            "status": "original-rank-preserved",
+            "required_obligation_ids": run_evidence.get("required_obligation_ids", []),
+            "covered_obligation_ids": run_evidence.get("covered_obligation_ids", []),
+            "uncovered_obligation_ids": run_evidence.get(
+                "uncovered_obligation_ids", []
+            ),
+            "ordered_tokens": [],
+        }
+        run_evidence["promoted_tokens"] = []
+        return original_ids, run_evidence
+
     source_rank = {
         candidate.candidate_token: candidate.source_rank
         for candidate in pack.provider_input.candidates
     }
-    accepted = [
-        item
-        for item in response.evidence
-        if item.support_strength >= min_support_strength
-    ]
-    accepted.sort(key=lambda item: (-item.support_strength, source_rank[item.candidate_token]))
-    consensus_tokens = [item.candidate_token for item in accepted]
-    anchored_direct_tokens = [
-        token
-        for token in run_evidence.get("anchored_direct_tokens", [])
-        if token not in consensus_tokens
-    ]
-    model_tokens = (consensus_tokens + anchored_direct_tokens)[:MAX_EVIDENCE_ITEMS]
-    adjusted_tokens, graph_evidence = adjust_evidence_graph(
-        pack.provider_input,
-        model_tokens,
-        run_evidence.get("consensus_mode"),
+    promoted_tokens, coverage_evidence = obligation_coverage_order(
+        response, source_rank, min_support_strength
     )
-    promoted = [pack.ranked_key_by_token[token] for token in adjusted_tokens]
+    if coverage_evidence["status"] != "complete":
+        coverage_evidence["status"] = "original-rank-preserved"
+        run_evidence["status"] = "incomplete_min_strength_coverage"
+        run_evidence["obligation_coverage"] = coverage_evidence
+        run_evidence["promoted_tokens"] = []
+        return original_ids, run_evidence
+
+    promoted_tokens = promoted_tokens[:PROMOTED_TOP_K]
+    promoted = [pack.ranked_key_by_token[token] for token in promoted_tokens]
     promoted_set = set(promoted)
     reranked = promoted + [item for item in original_ids if item not in promoted_set]
-    run_evidence = dict(run_evidence)
-    run_evidence["consensus"] = json.loads(canonical_response(response))
-    run_evidence["consensus_promoted_tokens"] = consensus_tokens
-    run_evidence["model_promoted_tokens"] = model_tokens
-    run_evidence["evidence_graph"] = graph_evidence
-    run_evidence["promoted_tokens"] = adjusted_tokens
+    run_evidence["consensus_promoted_tokens"] = list(promoted_tokens)
+    run_evidence["model_promoted_tokens"] = list(promoted_tokens)
+    run_evidence["evidence_graph"] = {
+        "policy": EVIDENCE_GRAPH_POLICY,
+        "status": "disabled",
+        "reason": "schema-v4 obligations replace language-specific lexical expansion",
+        "expanded_tokens": [],
+        "pruned_tokens": [],
+    }
+    run_evidence["obligation_coverage"] = coverage_evidence
+    run_evidence["promoted_tokens"] = promoted_tokens
     return reranked, run_evidence
 
 
@@ -949,7 +936,9 @@ def apply_temporal_candidate_partition(
     inside = [
         key
         for key in ranked_keys
-        if temporal_range.start <= parsed_date(occurred_by_key[key]) <= temporal_range.end
+        if temporal_range.start
+        <= parsed_date(occurred_by_key[key])
+        <= temporal_range.end
     ]
     inside_set = set(inside)
     outside = [key for key in ranked_keys if key not in inside_set]
@@ -969,7 +958,9 @@ def dcg(relevances: Sequence[int], cutoff: int) -> float:
     )
 
 
-def retrieval_metrics(ranked: Sequence[str], expected: Sequence[str]) -> dict[str, float]:
+def retrieval_metrics(
+    ranked: Sequence[str], expected: Sequence[str]
+) -> dict[str, float]:
     correct = set(expected)
     relevances = [1 if item in correct else 0 for item in ranked]
     ideal = sorted(relevances, reverse=True)
@@ -998,6 +989,7 @@ def reranked_record(
     min_support_strength: int,
     provider_retries: int,
     base_ranking_revision: str | None = None,
+    diagnostic_key: str = "luna_candidate_reranker",
 ) -> dict[str, Any]:
     """Attach gold labels only after the new rank has been finalized."""
     item_by_id = dict(zip(pack.ranked_keys, pack.ranked_items))
@@ -1008,7 +1000,9 @@ def reranked_record(
         raise ValueError("answer_session_ids must be a list during metric calculation")
     result = dict(source)
     previous_results = source.get("retrieval_results")
-    previous_results = dict(previous_results) if isinstance(previous_results, dict) else {}
+    previous_results = (
+        dict(previous_results) if isinstance(previous_results, dict) else {}
+    )
     previous_results["ranked_items"] = ranked_items
     previous_results["metrics"] = {
         "session": retrieval_metrics(ranked_corpus_ids, expected),
@@ -1017,7 +1011,7 @@ def reranked_record(
     result["retrieval_results"] = previous_results
     diagnostics = source.get("benchmark_diagnostics")
     diagnostics = dict(diagnostics) if isinstance(diagnostics, dict) else {}
-    diagnostics["luna_candidate_reranker"] = {
+    diagnostics[diagnostic_key] = {
         "provider": provider.provider_name,
         "requested_model": provider.requested_model,
         "provider_version": provider.provider_version,
@@ -1026,6 +1020,10 @@ def reranked_record(
         "consensus_policy": CONSENSUS_POLICY,
         "fusion_policy": FUSION_POLICY,
         "evidence_graph_policy": EVIDENCE_GRAPH_POLICY,
+        "obligation_policy": OBLIGATION_POLICY,
+        "max_evidence_items": MAX_EVIDENCE_ITEMS,
+        "max_obligations": MAX_OBLIGATIONS,
+        "promoted_top_k": PROMOTED_TOP_K,
         "safe_input_digest": safe_input_digest(pack.provider_input),
         "candidate_count": candidate_count,
         "max_candidate_chars": max_candidate_chars,
@@ -1057,16 +1055,9 @@ def reranked_record(
 
 
 def should_rerank(question: str, selection_policy: str) -> bool:
+    del question
     if selection_policy == "all":
         return True
-    if selection_policy == "how-many-v1":
-        return "how many" in question.casefold()
-    if selection_policy == "aggregation-v1":
-        lowered = question.casefold()
-        return any(
-            cue in lowered
-            for cue in ("how many", "how much", "average", "total")
-        )
     raise ValueError(f"unsupported selection policy {selection_policy!r}")
 
 
@@ -1158,7 +1149,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", default=DEFAULT_MODEL)
-    parser.add_argument("--reasoning-effort", choices=("low", "medium", "high"), default="low")
+    parser.add_argument(
+        "--reasoning-effort", choices=("low", "medium", "high"), default="low"
+    )
     parser.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA)
     parser.add_argument("--timeout-seconds", type=int, default=300)
     parser.add_argument("--candidate-count", type=int, default=50)
@@ -1168,7 +1161,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--min-support-strength", type=int, default=2)
     parser.add_argument(
         "--selection-policy",
-        choices=("all", "how-many-v1", "aggregation-v1"),
+        choices=("all",),
         default="all",
     )
     parser.add_argument(
@@ -1197,9 +1190,7 @@ def parse_args() -> argparse.Namespace:
     if args.input.resolve() == args.output.resolve():
         parser.error("input and output must differ")
     if not 1 <= args.candidate_count <= MAX_INPUT_CANDIDATES:
-        parser.error(
-            f"--candidate-count must be between 1 and {MAX_INPUT_CANDIDATES}"
-        )
+        parser.error(f"--candidate-count must be between 1 and {MAX_INPUT_CANDIDATES}")
     if args.max_candidate_chars < 256:
         parser.error("--max-candidate-chars must be at least 256")
     if args.repeat < 1:
@@ -1214,7 +1205,10 @@ def parse_args() -> argparse.Namespace:
         parser.error("--limit must be positive")
     if args.offset < 0:
         parser.error("--offset cannot be negative")
-    if args.base_ranking_revision is not None and not args.base_ranking_revision.strip():
+    if (
+        args.base_ranking_revision is not None
+        and not args.base_ranking_revision.strip()
+    ):
         parser.error("--base-ranking-revision must be nonblank")
     return args
 
@@ -1243,9 +1237,10 @@ def main() -> int:
         emitted = 0
         metrics: list[dict[str, float]] = []
         mode = "a" if args.resume else "w"
-        with args.input.open(encoding="utf-8") as source, args.output.open(
-            mode, encoding="utf-8"
-        ) as output:
+        with (
+            args.input.open(encoding="utf-8") as source,
+            args.output.open(mode, encoding="utf-8") as output,
+        ):
             source_position = 0
             for line in source:
                 if not line.strip():
@@ -1263,15 +1258,21 @@ def main() -> int:
                 if not should_rerank(record["question"], args.selection_policy):
                     result = dict(record)
                     diagnostics = result.get("benchmark_diagnostics")
-                    diagnostics = dict(diagnostics) if isinstance(diagnostics, dict) else {}
+                    diagnostics = (
+                        dict(diagnostics) if isinstance(diagnostics, dict) else {}
+                    )
                     diagnostics["luna_candidate_reranker"] = {
                         "status": "not_selected",
                         "selection_policy": args.selection_policy,
                     }
                     result["benchmark_diagnostics"] = diagnostics
-                    print(json.dumps(result, ensure_ascii=False), file=output, flush=True)
+                    print(
+                        json.dumps(result, ensure_ascii=False), file=output, flush=True
+                    )
                     if not request_key.endswith("_abs"):
-                        metrics.append(result["retrieval_results"]["metrics"]["session"])
+                        metrics.append(
+                            result["retrieval_results"]["metrics"]["session"]
+                        )
                     completed.add(request_key)
                     emitted += 1
                     if args.limit is not None and emitted >= args.limit:
@@ -1282,9 +1283,12 @@ def main() -> int:
                     candidate_count=args.candidate_count,
                     max_candidate_chars=args.max_candidate_chars,
                 )
-                active_provider = replay_provider(
-                    attempt_cache.get(request_key), pack, provider, args.repeat
-                ) or provider
+                active_provider = (
+                    replay_provider(
+                        attempt_cache.get(request_key), pack, provider, args.repeat
+                    )
+                    or provider
+                )
                 ranked_ids, run_evidence = rerank_pack(
                     pack,
                     active_provider,
@@ -1333,7 +1337,9 @@ def main() -> int:
                 if args.limit is not None and emitted >= args.limit:
                     break
         if selected_ids - completed:
-            raise ValueError(f"question IDs not found: {sorted(selected_ids - completed)!r}")
+            raise ValueError(
+                f"question IDs not found: {sorted(selected_ids - completed)!r}"
+            )
         print_summary(metrics)
         return 0
     except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as error:

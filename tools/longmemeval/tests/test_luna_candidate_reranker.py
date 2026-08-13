@@ -61,24 +61,54 @@ def source_record():
     }
 
 
-def response(*items):
+def obligation(obligation_id="o01", kind="focused_fact"):
+    return {"obligation_id": obligation_id, "kind": kind}
+
+
+def response(
+    *items,
+    obligations=None,
+    intent="collection",
+    aggregation="count_distinct",
+):
+    obligations = (
+        list(obligations)
+        if obligations is not None
+        else ([obligation()] if items else [])
+    )
+    default_ids = [obligations[0]["obligation_id"]] if obligations else []
+    evidence = []
+    for value in items:
+        value = dict(value)
+        value.setdefault("obligation_ids", default_ids)
+        evidence.append(value)
     return json.dumps(
         {
-            "intent": "collection",
-            "aggregation": "count_distinct",
-            "evidence": list(items),
+            "intent": intent,
+            "aggregation": aggregation,
+            "obligations": obligations,
+            "evidence": evidence,
         }
     )
 
 
-def item(token, unit_token, strength=3, support_kind="direct"):
-    return {
+def item(
+    token,
+    unit_token,
+    strength=3,
+    support_kind="direct",
+    obligation_ids=None,
+):
+    result = {
         "candidate_token": token,
         "support_strength": strength,
         "support_kind": support_kind,
         "event_key": "project leadership",
         "evidence_unit_token": unit_token,
     }
+    if obligation_ids is not None:
+        result["obligation_ids"] = list(obligation_ids)
+    return result
 
 
 class LunaCandidateRerankerTests(unittest.TestCase):
@@ -122,6 +152,10 @@ class LunaCandidateRerankerTests(unittest.TestCase):
         self.assertIn("single largest internally coherent personal-", prompt)
         self.assertIn("weak but useful same-cluster instance", prompt)
         self.assertIn("every distinct candidate session", prompt)
+        self.assertIn("question in its original language", prompt)
+        self.assertIn("opaque obligations", prompt)
+        self.assertIn("do not put descriptions", prompt)
+        self.assertIn("Do not use comparison_side for a temporal ordering", prompt)
 
     def test_unknown_or_mismatched_memory_unit_token_is_rejected(self):
         pack = reranker.safe_candidate_pack(
@@ -130,6 +164,19 @@ class LunaCandidateRerankerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown token"):
             reranker.parse_response(
                 response(item("c999", "c002u001")),
+                pack.provider_input,
+            )
+
+    def test_unknown_obligation_is_rejected(self):
+        pack = reranker.safe_candidate_pack(
+            source_record(), candidate_count=3, max_candidate_chars=1000
+        )
+        with self.assertRaisesRegex(ValueError, "unknown obligation"):
+            reranker.parse_response(
+                response(
+                    item("c002", "c002u001", obligation_ids=["o02"]),
+                    obligations=[obligation("o01")],
+                ),
                 pack.provider_input,
             )
         with self.assertRaisesRegex(ValueError, "belongs to another"):
@@ -152,6 +199,23 @@ class LunaCandidateRerankerTests(unittest.TestCase):
         self.assertEqual(len(parsed.evidence), 1)
         self.assertEqual(parsed.evidence[0].candidate_token, "c002")
         self.assertEqual(parsed.evidence[0].support_strength, 3)
+
+    def test_duplicate_token_cannot_transfer_obligations_between_memory_units(self):
+        record = source_record()
+        record["retrieval_results"]["ranked_items"][1]["text"] = (
+            "[user]\nFirst source unit.\n\n[assistant]\nprivate\n\n"
+            "[user]\nSecond source unit."
+        )
+        pack = reranker.safe_candidate_pack(
+            record, candidate_count=3, max_candidate_chars=1000
+        )
+        attempt = response(
+            item("c002", "c002u001", obligation_ids=["o01"]),
+            item("c002", "c002u002", obligation_ids=["o02"]),
+            obligations=[obligation("o01"), obligation("o02")],
+        )
+        with self.assertRaisesRegex(ValueError, "same memory-unit token"):
+            reranker.parse_response(attempt, pack.provider_input)
 
     def test_repeat_consensus_promotes_only_shared_evidence(self):
         pack = reranker.safe_candidate_pack(
@@ -188,27 +252,16 @@ class LunaCandidateRerankerTests(unittest.TestCase):
             evidence["consensus"]["evidence"][0]["support_strength"], 2
         )
 
-    def test_repeated_direct_anchor_corroborates_one_attempt_direct_evidence(self):
+    def test_one_attempt_only_evidence_is_not_promoted(self):
         pack = reranker.safe_candidate_pack(
             source_record(), candidate_count=3, max_candidate_chars=1000
         )
         provider = FakeProvider(
             [
+                response(item("c002", "c002u001")),
                 response(
-                    {
-                        **item("c002", "c002u001", 3),
-                        "event_key": "NovaTech start date",
-                    }
-                ),
-                response(
-                    {
-                        **item("c002", "c002u001", 3),
-                        "event_key": "NovaTech start date",
-                    },
-                    {
-                        **item("c003", "c003u001", 3),
-                        "event_key": "professional background length",
-                    },
+                    item("c002", "c002u001"),
+                    item("c003", "c003u001"),
                 ),
             ]
         )
@@ -217,68 +270,224 @@ class LunaCandidateRerankerTests(unittest.TestCase):
             pack, provider, repeat_count=2, min_support_strength=1
         )
 
-        self.assertEqual(ranked[:2], ["real-secret-b", "real-secret-c"])
-        self.assertEqual(evidence["consensus_promoted_tokens"], ["c002"])
-        self.assertEqual(evidence["anchored_direct_tokens"], ["c003"])
-        self.assertEqual(evidence["model_promoted_tokens"], ["c002", "c003"])
+        self.assertEqual(
+            ranked[:3], ["real-secret-b", "real-secret-a", "real-secret-c"]
+        )
+        self.assertEqual(evidence["promoted_tokens"], ["c002"])
+        self.assertEqual(
+            evidence["consensus_mode"], "stable-obligation-intersection"
+        )
 
-    def test_stable_repeat_membership_is_not_reduced_by_event_key_graph(self):
+    def test_stable_obligations_do_not_use_event_key_or_memory_heuristics(self):
+        record = source_record()
+        record["retrieval_results"]["ranked_items"] = [
+            ranked_item("selected-a", "I led the Alpha survey research."),
+            ranked_item("selected-b", "I presented the Alpha survey research."),
+            ranked_item("filler-1", "I watered the balcony herbs."),
+            ranked_item("filler-2", "I repaired a bicycle tire."),
+            ranked_item("filler-3", "I cooked lentil soup."),
+            ranked_item("similar-unselected", "I documented the Alpha survey research."),
+        ]
+        pack = reranker.safe_candidate_pack(
+            record, candidate_count=6, max_candidate_chars=1000
+        )
+        attempt = response(
+            item("c001", "c001u001"),
+            item("c002", "c002u001"),
+        )
+        provider = FakeProvider([attempt, attempt])
+
+        ranked, evidence = reranker.rerank_pack(
+            pack, provider, repeat_count=2, min_support_strength=1
+        )
+
+        self.assertEqual(ranked[:5], [
+            "selected-a",
+            "selected-b",
+            "filler-1",
+            "filler-2",
+            "filler-3",
+        ])
+        self.assertEqual(evidence["evidence_graph"]["status"], "disabled")
+        self.assertEqual(evidence["evidence_graph"]["expanded_tokens"], [])
+
+    def test_obligation_ids_may_change_when_the_frame_and_coverage_agree(self):
+        record = source_record()
+        record["question"] = "해안 여행과 새 렌즈 도착 중 어떤 일이 먼저였나요?"
+        record["retrieval_results"]["ranked_items"] = [
+            ranked_item("coast", "친구들과 해안으로 자동차 여행을 갔다."),
+            ranked_item("filler-1", "발코니 식물에 물을 줬다."),
+            ranked_item("filler-2", "자전거 타이어를 고쳤다."),
+            ranked_item("filler-3", "렌틸 수프를 만들었다."),
+            ranked_item("filler-4", "피아노를 연습했다."),
+            ranked_item("lens", "새 단렌즈가 오늘 도착했다."),
+        ]
+        pack = reranker.safe_candidate_pack(
+            record, candidate_count=6, max_candidate_chars=1000
+        )
+        first = response(
+            item("c001", "c001u001", obligation_ids=["o01"]),
+            item("c006", "c006u001", obligation_ids=["o02"]),
+            obligations=[
+                obligation("o01", "comparison_side"),
+                obligation("o02", "comparison_side"),
+            ],
+            intent="comparison",
+            aggregation="ordered",
+        )
+        second = response(
+            item("c001", "c001u001", obligation_ids=["o04"]),
+            item("c006", "c006u001", obligation_ids=["o03"]),
+            obligations=[
+                obligation("o03", "comparison_side"),
+                obligation("o04", "comparison_side"),
+            ],
+            intent="comparison",
+            aggregation="ordered",
+        )
+        provider = FakeProvider([first, second])
+
+        ranked, evidence = reranker.rerank_pack(
+            pack, provider, repeat_count=2, min_support_strength=1
+        )
+
+        self.assertEqual(ranked[:2], ["coast", "lens"])
+        self.assertEqual(evidence["obligation_frame_status"], "stable")
+        self.assertEqual(
+            evidence["obligation_coverage"]["covered_obligation_ids"],
+            ["o01", "o02"],
+        )
+
+    def test_conflicting_llm_frames_preserve_the_original_rank(self):
+        pack = reranker.safe_candidate_pack(
+            source_record(), candidate_count=3, max_candidate_chars=1000
+        )
+        comparison = response(
+            item("c002", "c002u001", obligation_ids=["o01"]),
+            item("c003", "c003u001", obligation_ids=["o02"]),
+            obligations=[
+                obligation("o01", "comparison_side"),
+                obligation("o02", "comparison_side"),
+            ],
+            intent="comparison",
+            aggregation="ordered",
+        )
+        focused = response(
+            item("c002", "c002u001"),
+            obligations=[obligation("o01", "focused_fact")],
+            intent="focused_lookup",
+            aggregation="none",
+        )
+        provider = FakeProvider([comparison, focused])
+
+        ranked, evidence = reranker.rerank_pack(
+            pack, provider, repeat_count=2, min_support_strength=1
+        )
+
+        self.assertEqual(
+            ranked, ["real-secret-a", "real-secret-b", "real-secret-c"]
+        )
+        self.assertEqual(evidence["status"], "unstable_obligation_frame")
+        self.assertEqual(evidence["consensus_mode"], "original-rank-fallback")
+
+    def test_multilingual_set_completion_is_driven_by_llm_obligations(self):
+        record = source_record()
+        record["question"] = "参加したワークショップをすべて挙げてください。"
+        record["retrieval_results"]["ranked_items"] = [
+            ranked_item("workshop-a", "陶芸ワークショップに参加した。"),
+            ranked_item("filler-1", "植物に水をやった。"),
+            ranked_item("filler-2", "自転車を修理した。"),
+            ranked_item("filler-3", "スープを作った。"),
+            ranked_item("filler-4", "ピアノを練習した。"),
+            ranked_item("workshop-b", "文章講座のワークショップに参加した。"),
+            ranked_item("workshop-c", "写真ワークショップに参加した。"),
+        ]
+        pack = reranker.safe_candidate_pack(
+            record, candidate_count=7, max_candidate_chars=1000
+        )
+        obligations = [
+            obligation("o01", "set_member"),
+            obligation("o02", "set_member"),
+            obligation("o03", "set_member"),
+        ]
+        attempt = response(
+            item("c001", "c001u001", obligation_ids=["o01"]),
+            item("c006", "c006u001", obligation_ids=["o02"]),
+            item("c007", "c007u001", obligation_ids=["o03"]),
+            obligations=obligations,
+            intent="collection",
+            aggregation="set",
+        )
+        provider = FakeProvider([attempt, attempt])
+
+        ranked, evidence = reranker.rerank_pack(
+            pack, provider, repeat_count=2, min_support_strength=1
+        )
+
+        self.assertEqual(
+            ranked[:3], ["workshop-a", "workshop-b", "workshop-c"]
+        )
+        self.assertEqual(evidence["obligation_coverage"]["status"], "complete")
+
+    def test_coverage_order_prefers_the_largest_marginal_obligation_gain(self):
         pack = reranker.safe_candidate_pack(
             source_record(), candidate_count=3, max_candidate_chars=1000
         )
         attempt = response(
-            {
-                **item("c002", "c002u001", 3),
-                "event_key": "research analysis",
-            },
-            {
-                **item("c003", "c003u001", 3),
-                "event_key": "volunteer initiative",
-            },
+            item("c001", "c001u001", obligation_ids=["o01"]),
+            item("c002", "c002u001", obligation_ids=["o02"]),
+            item("c003", "c003u001", obligation_ids=["o01", "o02"]),
+            obligations=[
+                obligation("o01", "comparison_side"),
+                obligation("o02", "comparison_side"),
+            ],
+            intent="comparison",
+            aggregation="ordered",
         )
-        provider = FakeProvider([attempt, attempt])
+        provider = FakeProvider([attempt])
+
         ranked, evidence = reranker.rerank_pack(
-            pack, provider, repeat_count=2, min_support_strength=1
-        )
-        self.assertEqual(ranked[:2], ["real-secret-b", "real-secret-c"])
-        self.assertEqual(
-            evidence["consensus_mode"], "stable-membership-intersection"
+            pack, provider, repeat_count=1, min_support_strength=1
         )
 
-    def test_unique_largest_coherent_component_recovers_variable_evidence(self):
+        # The obligation-coverage order still prefers the largest marginal gain,
+        # so c003 (covering both obligations) leads the coverage ordering.
+        self.assertEqual(
+            evidence["obligation_coverage"]["ordered_tokens"],
+            ["c003", "c001", "c002"],
+        )
+        # Final promotion preserves that exact coverage order; it is not
+        # silently sorted back to source rank.
+        self.assertEqual(ranked[0], "real-secret-c")
+        self.assertEqual(
+            evidence["promoted_tokens"], ["c003", "c001", "c002"]
+        )
+
+    def test_minimum_strength_cannot_leave_a_required_obligation_uncovered(self):
         pack = reranker.safe_candidate_pack(
             source_record(), candidate_count=3, max_candidate_chars=1000
         )
-        first = response(
-            {
-                **item("c001", "c001u001", 3),
-                "event_key": "isolated product launch project",
-            },
-            {
-                **item("c002", "c002u001", 2),
-                "event_key": "class research data analysis project",
-            },
+        attempt = response(
+            item("c002", "c002u001", 3, obligation_ids=["o01"]),
+            item("c003", "c003u001", 1, obligation_ids=["o02"]),
+            obligations=[
+                obligation("o01", "set_member"),
+                obligation("o02", "set_member"),
+            ],
         )
-        second = response(
-            {
-                **item("c002", "c002u001", 3),
-                "event_key": "marketing research class project",
-            },
-            {
-                **item("c003", "c003u001", 1, "strong_implication"),
-                "event_key": "research volunteer initiative",
-            },
-        )
-        provider = FakeProvider([first, second])
+        provider = FakeProvider([attempt, attempt])
+
         ranked, evidence = reranker.rerank_pack(
-            pack, provider, repeat_count=2, min_support_strength=1
+            pack, provider, repeat_count=2, min_support_strength=2
         )
 
-        self.assertEqual(ranked[:2], ["real-secret-b", "real-secret-c"])
         self.assertEqual(
-            evidence["consensus_mode"], "unique-largest-coherent-component"
+            ranked, ["real-secret-a", "real-secret-b", "real-secret-c"]
         )
-        self.assertEqual(evidence["promoted_tokens"], ["c002", "c003"])
+        self.assertEqual(evidence["status"], "incomplete_min_strength_coverage")
+        self.assertEqual(
+            evidence["obligation_coverage"]["uncovered_obligation_ids"], ["o02"]
+        )
 
     def test_single_output_preserves_the_bounded_valid_set(self):
         pack = reranker.safe_candidate_pack(
@@ -287,18 +496,9 @@ class LunaCandidateRerankerTests(unittest.TestCase):
         provider = FakeProvider(
             [
                 response(
-                    {
-                        **item("c001", "c001u001", 3),
-                        "event_key": "isolated product launch",
-                    },
-                    {
-                        **item("c002", "c002u001", 2),
-                        "event_key": "research class data analysis",
-                    },
-                    {
-                        **item("c003", "c003u001", 1, "strong_implication"),
-                        "event_key": "research volunteer initiative",
-                    },
+                    item("c001", "c001u001", 3),
+                    item("c002", "c002u001", 2),
+                    item("c003", "c003u001", 1, "strong_implication"),
                 )
             ]
         )
@@ -310,115 +510,6 @@ class LunaCandidateRerankerTests(unittest.TestCase):
         )
         self.assertEqual(evidence["consensus_mode"], "single-valid-output")
 
-    def test_two_anchor_graph_recovers_a_repeated_evidence_session(self):
-        record = source_record()
-        record["retrieval_results"]["ranked_items"] = [
-            ranked_item("a", "I led the Alpha customer survey research and analysis."),
-            ranked_item("b", "I presented the Alpha customer survey research dashboard."),
-            ranked_item("c", "I documented the Alpha customer survey research results."),
-            ranked_item("d", "I watered the balcony herbs."),
-            ranked_item("e", "I repaired a bicycle tire."),
-            ranked_item("f", "I visited a coastal museum."),
-            ranked_item("g", "I practiced a piano sonata."),
-            ranked_item("h", "I cooked a lentil soup."),
-            ranked_item("i", "I photographed a lunar eclipse."),
-            ranked_item("j", "I adopted a rescue cat."),
-        ]
-        record["answer_session_ids"] = ["a", "b", "c"]
-        pack = reranker.safe_candidate_pack(
-            record, candidate_count=10, max_candidate_chars=1000
-        )
-        provider = FakeProvider(
-            [
-                response(
-                    item("c001", "c001u001"),
-                    item("c002", "c002u001"),
-                )
-            ]
-        )
-
-        ranked, evidence = reranker.rerank_pack(
-            pack, provider, repeat_count=1, min_support_strength=1
-        )
-
-        self.assertEqual(ranked[:3], ["a", "b", "c"])
-        self.assertEqual(evidence["model_promoted_tokens"], ["c001", "c002"])
-        self.assertEqual(evidence["evidence_graph"]["expanded_tokens"], ["c003"])
-
-    def test_stable_full_set_prunes_one_lexically_isolated_outlier(self):
-        record = source_record()
-        record["retrieval_results"]["ranked_items"] = [
-            ranked_item("a", "I baked an almond cake recipe in my oven."),
-            ranked_item("b", "I baked a chocolate cake recipe in my oven."),
-            ranked_item("c", "I baked a lemon cake recipe in my oven."),
-            ranked_item("d", "I baked a vanilla cake recipe in my oven."),
-            ranked_item("e", "I planned a software release with my team."),
-            ranked_item("f", "I watered the balcony herbs."),
-            ranked_item("g", "I repaired a bicycle tire."),
-            ranked_item("h", "I visited a coastal museum."),
-            ranked_item("i", "I practiced a piano sonata."),
-            ranked_item("j", "I adopted a rescue cat."),
-        ]
-        record["answer_session_ids"] = ["a", "b", "c", "d"]
-        pack = reranker.safe_candidate_pack(
-            record, candidate_count=10, max_candidate_chars=1000
-        )
-        attempt = response(
-            *(item(f"c{position:03d}", f"c{position:03d}u001") for position in range(1, 6))
-        )
-        provider = FakeProvider([attempt, attempt])
-
-        ranked, evidence = reranker.rerank_pack(
-            pack, provider, repeat_count=2, min_support_strength=1
-        )
-
-        self.assertEqual(ranked[:4], ["a", "b", "c", "d"])
-        self.assertEqual(evidence["evidence_graph"]["pruned_tokens"], ["c005"])
-
-    def test_two_anchor_expansion_can_recover_a_late_bounded_candidate(self):
-        record = source_record()
-        memories = [
-            "I led the Alpha customer survey research and analysis.",
-            "I presented the Alpha customer survey research dashboard.",
-        ]
-        memories.extend(
-            f"I completed unrelated activity number {position}."
-            for position in range(3, 16)
-        )
-        memories.append("I documented the Alpha customer survey research results.")
-        record["retrieval_results"]["ranked_items"] = [
-            ranked_item(f"session-{position}", memory)
-            for position, memory in enumerate(memories, start=1)
-        ]
-        pack = reranker.safe_candidate_pack(
-            record, candidate_count=16, max_candidate_chars=1000
-        )
-        provider = FakeProvider(
-            [response(item("c001", "c001u001"), item("c002", "c002u001"))]
-        )
-
-        ranked, evidence = reranker.rerank_pack(
-            pack, provider, repeat_count=1, min_support_strength=1
-        )
-
-        self.assertEqual(evidence["evidence_graph"]["expanded_tokens"], ["c016"])
-        self.assertEqual(ranked[:3], ["session-1", "session-2", "session-16"])
-
-    def test_candidate_idf_counts_documents_not_repeated_memory_units(self):
-        record = source_record()
-        record["retrieval_results"]["ranked_items"][0]["text"] = (
-            "[user]\nI reviewed the Alpha survey.\n\n"
-            "[user]\nI presented the Alpha survey.\n\n"
-            "[user]\nI revised the Alpha survey."
-        )
-        pack = reranker.safe_candidate_pack(
-            record, candidate_count=3, max_candidate_chars=1000
-        )
-
-        vectors = reranker.candidate_tfidf_vectors(pack.provider_input)
-
-        self.assertTrue(vectors["c001"])
-        self.assertTrue(all(value >= 0.0 for value in vectors["c001"].values()))
 
     def test_bounded_provider_retry_recovers_before_fallback(self):
         pack = reranker.safe_candidate_pack(
@@ -444,13 +535,11 @@ class LunaCandidateRerankerTests(unittest.TestCase):
         self.assertEqual(len(evidence["provider_failures"]), 1)
         self.assertEqual(len(provider.inputs), 2)
 
-    def test_how_many_selection_is_question_only(self):
-        self.assertTrue(reranker.should_rerank("How many doctors did I visit?", "how-many-v1"))
-        self.assertFalse(reranker.should_rerank("Which doctor did I visit?", "how-many-v1"))
-        self.assertTrue(reranker.should_rerank("What was the total amount?", "aggregation-v1"))
-        self.assertTrue(reranker.should_rerank("What is our average age?", "aggregation-v1"))
-        self.assertFalse(reranker.should_rerank("Which doctor did I visit?", "aggregation-v1"))
-        self.assertTrue(reranker.should_rerank("Anything", "all"))
+    def test_all_selection_policy_is_language_neutral(self):
+        self.assertTrue(reranker.should_rerank("몇 번 방문했나요?", "all"))
+        self.assertTrue(reranker.should_rerank("何をしましたか？", "all"))
+        with self.assertRaisesRegex(ValueError, "unsupported selection policy"):
+            reranker.should_rerank("How many doctors did I visit?", "aggregation-v1")
 
     def test_relative_temporal_partition_is_question_only_and_stable(self):
         record = source_record()
@@ -601,6 +690,21 @@ class LunaCandidateRerankerTests(unittest.TestCase):
         )
         self.assertEqual(parsed.evidence[0].candidate_token, "c002")
 
+        frozen_replay = reranker.replay_provider(evidence, pack, live, 1)
+        self.assertIsNotNone(frozen_replay)
+        ranked, run_evidence = reranker.rerank_pack(
+            pack,
+            frozen_replay,
+            repeat_count=1,
+            min_support_strength=1,
+        )
+        self.assertEqual(ranked[0], "real-secret-b")
+        self.assertEqual(run_evidence["status"], "accepted")
+        self.assertEqual(
+            run_evidence["obligation_coverage"]["covered_obligation_ids"],
+            ["o01"],
+        )
+
         evidence["provider_version"] = "codex-cli fixture;policy=pre-lockdown"
         self.assertIsNone(reranker.replay_provider(evidence, pack, live, 1))
         evidence["provider_version"] = live.provider_version
@@ -653,6 +757,238 @@ class LunaCandidateRerankerTests(unittest.TestCase):
             )
 
             self.assertEqual(reranker.load_attempt_cache(path), {})
+
+    # --- Schema v4 capacity experiments -------------------------------------
+    # See docs/architecture/longmemeval-obligation-reranker-next-steps.md
+    # experiment 1: separate evidence-window capacity from displayed top-k.
+    # The v3 cap (5 evidence items, 5 obligations) made questions with six
+    # gold sessions mathematically unrepresentable. v4 raises both bounds to
+    # ten while the displayed top-five/two-ten semantics are preserved by
+    # PROMOTED_TOP_K.
+
+    @staticmethod
+    def _capacity_record(candidate_count):
+        """Build a record with ``candidate_count`` distinct ranked items."""
+        return {
+            "question_id": "q-capacity",
+            "question": "List every workshop I attended.",
+            "question_date": "2023/05/30 (Tue) 23:40",
+            "question_type": "multi-session",
+            "answer": "ignored",
+            "answer_session_ids": ["ignored"],
+            "retrieval_results": {
+                "ranked_items": [
+                    ranked_item(
+                        f"session-{index:02d}",
+                        f"I attended workshop number {index}.",
+                        timestamp=f"2023/0{(index % 9) + 1}/0{(index % 28) + 1} (Mon) 09:00",
+                    )
+                    for index in range(candidate_count)
+                ],
+                "metrics": {"session": {"recall_all@5": 1.0}},
+            },
+        }
+
+    def test_schema_v4_accepts_six_distinct_obligations(self):
+        record = self._capacity_record(8)
+        pack = reranker.safe_candidate_pack(
+            record, candidate_count=8, max_candidate_chars=1000
+        )
+        six_obligations = [
+            obligation(f"o0{index}", "set_member") for index in range(1, 7)
+        ]
+        attempt = response(
+            *[
+                item(
+                    f"c00{index}",
+                    f"c00{index}u001",
+                    obligation_ids=[f"o0{index}"],
+                )
+                for index in range(1, 7)
+            ],
+            obligations=six_obligations,
+            intent="collection",
+            aggregation="set",
+        )
+        provider = FakeProvider([attempt])
+        ranked, evidence = reranker.rerank_pack(
+            pack, provider, repeat_count=1, min_support_strength=1
+        )
+        self.assertEqual(evidence["status"], "accepted")
+        self.assertEqual(
+            evidence["obligation_coverage"]["status"], "complete"
+        )
+        # All six evidence sessions are representable, but only five can be
+        # promoted into the displayed top-five window.
+        self.assertEqual(
+            evidence["promoted_tokens"],
+            ["c001", "c002", "c003", "c004", "c005"],
+        )
+
+    def test_schema_v4_accepts_ten_evidence_items_and_obligations(self):
+        record = self._capacity_record(12)
+        pack = reranker.safe_candidate_pack(
+            record, candidate_count=12, max_candidate_chars=1000
+        )
+        ten_obligations = [
+            obligation(f"o{index:02d}", "set_member") for index in range(1, 11)
+        ]
+        attempt = response(
+            *[
+                item(
+                    f"c{index:03d}",
+                    f"c{index:03d}u001",
+                    obligation_ids=[f"o{index:02d}"],
+                )
+                for index in range(1, 11)
+            ],
+            obligations=ten_obligations,
+            intent="collection",
+            aggregation="set",
+        )
+        # parse_response must accept all ten items rather than rejecting them
+        # the way schema v3 did.
+        parsed = reranker.parse_response(attempt, pack.provider_input)
+        self.assertEqual(len(parsed.evidence), 10)
+        self.assertEqual(len(parsed.obligations), 10)
+
+    def test_schema_v4_still_rejects_eleven_obligations_and_evidence(self):
+        record = self._capacity_record(12)
+        pack = reranker.safe_candidate_pack(
+            record, candidate_count=12, max_candidate_chars=1000
+        )
+        eleven_obligations = [
+            obligation(f"o{index:02d}", "set_member") for index in range(1, 12)
+        ]
+        attempt = response(
+            *[
+                item(
+                    f"c{index:03d}",
+                    f"c{index:03d}u001",
+                    obligation_ids=[f"o{index:02d}"],
+                )
+                for index in range(1, 12)
+            ],
+            obligations=eleven_obligations,
+            intent="collection",
+            aggregation="set",
+        )
+        with self.assertRaisesRegex(ValueError, "at most 10"):
+            reranker.parse_response(attempt, pack.provider_input)
+
+    def test_promoted_top_k_still_limits_displayed_ranks_to_five(self):
+        # PROMOTED_TOP_K remains decoupled from the larger evidence window.
+        self.assertEqual(reranker.PROMOTED_TOP_K, 5)
+        record = self._capacity_record(12)
+        pack = reranker.safe_candidate_pack(
+            record, candidate_count=12, max_candidate_chars=1000
+        )
+        eight_obligations = [
+            obligation(f"o{index:02d}", "set_member") for index in range(1, 9)
+        ]
+        attempt = response(
+            *[
+                item(
+                    f"c{index:03d}",
+                    f"c{index:03d}u001",
+                    obligation_ids=[f"o{index:02d}"],
+                )
+                for index in range(1, 9)
+            ],
+            obligations=eight_obligations,
+            intent="collection",
+            aggregation="set",
+        )
+        provider = FakeProvider([attempt])
+        ranked, evidence = reranker.rerank_pack(
+            pack, provider, repeat_count=1, min_support_strength=1
+        )
+        self.assertEqual(evidence["status"], "accepted")
+        # Eight distinct obligations are all covered by the consensus.
+        self.assertEqual(
+            len(evidence["obligation_coverage"]["covered_obligation_ids"]), 8
+        )
+        self.assertEqual(len(evidence["promoted_tokens"]), 5)
+        self.assertEqual(
+            evidence["promoted_tokens"],
+            ["c001", "c002", "c003", "c004", "c005"],
+        )
+        self.assertEqual(ranked[:5], ["session-00", "session-01", "session-02",
+                                      "session-03", "session-04"])
+
+    def test_deterministic_tie_break_at_higher_capacity(self):
+        # With v4 capacity, two items with equal marginal obligation gain must
+        # still resolve by (support_strength desc, is_direct, source_rank asc).
+        record = self._capacity_record(6)
+        pack = reranker.safe_candidate_pack(
+            record, candidate_count=6, max_candidate_chars=1000
+        )
+        attempt = response(
+            item("c001", "c001u001", strength=2, obligation_ids=["o01"]),
+            item("c002", "c002u001", strength=3, obligation_ids=["o02"]),
+            item("c003", "c003u001", strength=3, obligation_ids=["o01", "o02"]),
+            obligations=[
+                obligation("o01", "set_member"),
+                obligation("o02", "set_member"),
+            ],
+            intent="collection",
+            aggregation="set",
+        )
+        provider = FakeProvider([attempt])
+        evidence = reranker.rerank_pack(
+            pack, provider, repeat_count=1, min_support_strength=1
+        )[1]
+        ordered = evidence["obligation_coverage"]["ordered_tokens"]
+        # c003 covers both obligations first; then c002 (strength 3) before
+        # c001 (strength 2) because the deterministic tie-break prefers the
+        # higher support strength at equal remaining marginal gain (zero).
+        self.assertEqual(ordered[0], "c003")
+        self.assertEqual(ordered[1], "c002")
+        self.assertEqual(ordered[2], "c001")
+        ranked = reranker.rerank_pack(
+            pack, FakeProvider([attempt]), repeat_count=1, min_support_strength=1
+        )[0]
+        self.assertEqual(ranked[:3], ["session-02", "session-01", "session-00"])
+
+    def test_codex_evidence_provider_is_real_and_tool_locked_without_calling_it(self):
+        self.assertTrue(issubclass(reranker.CodexEvidenceProvider, reranker.CodexCliJsonProvider))
+        self.assertEqual(reranker.DEFAULT_MODEL, "gpt-5.6-luna")
+        provider = object.__new__(reranker.CodexEvidenceProvider)
+        provider.executable = "codex"
+        provider.requested_model = reranker.DEFAULT_MODEL
+        provider.reasoning_effort = "high"
+        provider.schema_path = reranker.DEFAULT_SCHEMA
+        command = provider.command(Path("/tmp/output.json"), Path("/tmp/empty"))
+        self.assertIn("gpt-5.6-luna", command)
+        self.assertIn("read-only", command)
+        self.assertIn("--ephemeral", command)
+
+    def test_v3_evidence_cache_is_rejected_under_v4_schema(self):
+        # The schema/prompt/consensus/fusion versions are bumped together, so a
+        # v3 attempt cache must NOT be replayable as if it were current. The
+        # replay match is keyed on schema_version, so a stale value is rejected
+        # before any provider call.
+        pack = reranker.safe_candidate_pack(
+            source_record(), candidate_count=3, max_candidate_chars=1000
+        )
+        live = FakeProvider([])
+        evidence = {
+            "provider": live.provider_name,
+            "requested_model": live.requested_model,
+            "provider_version": live.provider_version,
+            "prompt_version": reranker.PROMPT_VERSION,
+            "schema_version": reranker.SCHEMA_VERSION,
+            "safe_input_digest": reranker.safe_input_digest(pack.provider_input),
+            "attempts": [json.loads(response(item("c002", "c002u001")))],
+        }
+        self.assertIsNotNone(reranker.replay_provider(evidence, pack, live, 1))
+
+        evidence["schema_version"] = "luna-candidate-evidence-v3"
+        self.assertIsNone(reranker.replay_provider(evidence, pack, live, 1))
+
+        evidence["schema_version"] = reranker.SCHEMA_VERSION
+        evidence["prompt_version"] = "luna-candidate-evidence-v8"
+        self.assertIsNone(reranker.replay_provider(evidence, pack, live, 1))
 
 
 if __name__ == "__main__":
