@@ -10,13 +10,19 @@ fiction reference fixtures, and deterministic hybrid query execution. A
 loopback-only API is installed on this host with an isolated PostgreSQL 17
 container; there is no externally exposed API or specialized ontology, graph,
 or vector database. The current source adds atomic batch ingest, any-term FTS,
-query timing, and a streaming/resumable LongMemEval retrieval runner;
-deployment of a changed binary remains a separate operational action.
+query timing, disposable Evidence Slice/Referent/Claim and Lens-coverage
+projections, typed-fact compatibility, bounded read-only Working Memory,
+restricted candidate-projection endpoints, an experimental exact semantic
+lane, and a streaming/resumable LongMemEval retrieval runner. Deployment of a
+changed binary remains a separate operational action.
 
 The foundation and local service installation have direct evidence. The
 10k/20k PostgreSQL decision workload missed its latency targets, so performance
 optimization, production source reconcilers, external authentication, and any
-comparative specialized-projection evaluation remain explicit follow-up.
+comparative specialized-projection evaluation remain explicit follow-up. The
+semantic adoption gate is also open: completed 500-question comparisons remain
+below the required four-metric threshold, and full build/resume/storage/query
+measurements have not been recorded.
 
 ## Read Order
 
@@ -26,15 +32,17 @@ comparative specialized-projection evaluation remain explicit follow-up.
 4. architecture/knowledge-twin.md
 5. architecture/domain-pack-protocol.md
 6. architecture/query-and-consistency.md
-7. decisions/0003-rust-postgresql-implementation-stack.md
-8. architecture/postgresql-implementation.md
-9. initiatives/knowledge-twin-foundation/README.md
-10. acceptance/knowledge-twin-foundation.feature.md
-11. ../openspec/changes/define-knowledge-twin-foundation/proposal.md
-12. ../openspec/changes/define-knowledge-twin-foundation/design.md
-13. ../openspec/changes/define-knowledge-twin-foundation/tasks.md
-14. ../openspec/changes/install-knowledge-twin-service/
-15. ../deploy/OPERATIONS.md
+7. architecture/longmemeval-obligation-reranker-next-steps.md (when continuing
+   the experimental LongMemEval reranker)
+8. decisions/0003-rust-postgresql-implementation-stack.md
+9. architecture/postgresql-implementation.md
+10. initiatives/knowledge-twin-foundation/README.md
+11. acceptance/knowledge-twin-foundation.feature.md
+12. ../openspec/changes/define-knowledge-twin-foundation/proposal.md
+13. ../openspec/changes/define-knowledge-twin-foundation/design.md
+14. ../openspec/changes/define-knowledge-twin-foundation/tasks.md
+15. ../openspec/changes/install-knowledge-twin-service/
+16. ../deploy/OPERATIONS.md
 
 ## Preflight
 

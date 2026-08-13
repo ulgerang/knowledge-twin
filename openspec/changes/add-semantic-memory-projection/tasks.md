@@ -18,6 +18,13 @@
   and compare it against the frozen no-planner policy without label access.
 - [x] 2.5 Implement the evidence-bound Luna candidate reranker with opaque
   candidate/unit tokens and repeat-consensus fusion.
+- [x] 2.6 Separate the evidence-window capacity from the displayed top-k by
+  raising the schema/prompt/consensus/fusion bounds together (schema v4)
+  while keeping promotion bounded by a distinct top-k constant. Add
+  capacity, top-k preservation, deterministic tie-break, and prior-version
+  cache rejection tests before any provider call. Report the top-five recall
+  impossibility for six-session questions explicitly and keep the complete
+  500-question gate unchanged.
 
 ## 3. Query and PostgreSQL projection
 
@@ -39,6 +46,8 @@
   output, no-tools provider command, cache replay, and repeated-call stability.
 - [x] 4.5 Test reranker label and real-ID isolation, unit-token validation,
   consensus behavior, provider failure fallback, and final revalidation.
+- [x] 4.6 Test exact-Pack/source-bound semantic ingress, invented-body rejection,
+  collision-safe watermark identity, and complete-source freshness coverage.
 
 ## 5. Complete quality gate
 

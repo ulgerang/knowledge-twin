@@ -19,8 +19,8 @@ flowchart TB
     Current --> Planner[Hybrid query planner]
     Relations --> Planner
     Indexes --> Planner
-    Projector --> Ontology[Optional ontology read projection]
-    Ontology --> Planner
+    Projector --> SemanticProjection[Optional semantic or graph read projection]
+    SemanticProjection --> Planner
     Planner --> Result[Result plus evidence and freshness]
 ~~~
 
@@ -88,7 +88,7 @@ Examples:
 - active relation graph
 - tags and lexical documents
 - vector embeddings
-- ontology closure
+- Pack-declared typed-vocabulary expansion
 - project health rollups
 
 ## Temporal Model
@@ -119,12 +119,12 @@ Eventually consistent and rebuildable:
 - FTS
 - vector embeddings
 - transitive graph closure
-- ontology closure
+- Pack-declared typed-vocabulary expansion
 - aggregate health views
 
 Every query reports the source and projection watermarks it used.
 
-Candidates returned by an optional ontology or graph projection are revalidated against PostgreSQL permission, validity, profile, and canonical-state filters.
+Candidates returned by any optional semantic or graph projection are revalidated against PostgreSQL permission, validity, profile, and canonical-state filters.
 
 ## Recursive Scope and Cross-Project Graph
 
@@ -187,9 +187,37 @@ Initial recursive queries use direct edges, recursive CTEs, and measured closure
 
 Knowledge Twin does not depend on OmniLite crates, daemon, database, or recall.
 
-## Optional Ontology Projection
+## Evidence-Backed Dynamic Memory
 
-A specialized ontology or graph database is not a second authority.
+Knowledge Twin is not organized around one global ontology. Its primary memory
+model is immutable source events, exact Evidence Slices, versioned candidate
+Referents and Claims, and bounded Working Memory assembled for a task. Multiple
+Lenses may interpret the same source differently; those interpretations can be
+added, retired, or replaced without rewriting the source or silently becoming
+canonical.
+
+Each Lens coverage proof is scoped to an exact Pack version and full
+declaration digest and includes zero-output sources. Working Memory requires
+callers to select exact Pack/Lens versions, then revalidates Claim evidence and
+Referent backing slices against PostgreSQL before applying bounded, visible
+result and explanation limits. Multiple batches cannot bypass cumulative Lens
+fan-out limits.
+One Pack/Lens natural key admits only one Lens-run declaration digest globally
+across spaces and profiles. Claims with another digest remain distinguishable
+candidate rows but cannot acquire or borrow completeness. Working Memory
+recomputes Slice, Referent, Claim, and reserved typed-Fact identities from
+their normalized persisted fields rather than trusting stored ID shape.
+
+Domain Packs may still declare typed concepts, predicates, constraints, and
+interchange mappings. These are optional vocabulary owned by a profile, not a
+universal product schema. Query routing may select several exact Pack/Lens versions
+and a bounded evidence-adjudication policy from the question, but model output
+remains a disposable task view unless a separate canonical event explicitly
+promotes verified information.
+
+## Optional Specialized Semantic Projection
+
+A specialized semantic, ontology, or graph database is not a second authority.
 
 It may be added only after the accepted decision gate proves a workload that PostgreSQL cannot meet. It consumes one-way events or outbox records, reports lag, and can be deleted and rebuilt.
 
@@ -213,7 +241,7 @@ OpenSpec is not:
 ## Initial Non-Goals
 
 - distributed multi-writer operation
-- automatic ontology growth
+- unbounded automatic canonical schema growth
 - a general RDF or OWL reasoner
 - vector-first retrieval
 - an OmniLite runtime, storage, or source dependency

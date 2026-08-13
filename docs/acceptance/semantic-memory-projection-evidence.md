@@ -23,13 +23,16 @@ Focused command:
 python3 -m unittest discover -s tools/longmemeval/tests -v
 ```
 
-Result on 2026-07-21 after adding the Luna, no-tools provider policy, and merge
-boundaries: 44 tests passed. These
-include semantic projection, benchmark adapter, label-isolated query planning,
-real-ID and assistant-text isolation, candidate/unit-token validation,
-bounded provider retry/fallback, duplicate external-ID occurrence preservation,
-repeat consensus, coherent-component and two-anchor graph selection,
-exact-digest attempt replay, and ordered fragment merge rejection/preservation.
+The original 2026-07-21 boundary suite passed 44 tests. On 2026-08-11 the
+current LongMemEval suite passed 70 tests. These include semantic projection,
+benchmark adapter, label-isolated query planning, real-ID and assistant-text
+isolation, candidate/unit/obligation-token validation, bounded provider
+retry/fallback, duplicate external-ID occurrence preservation, stable-frame
+repeat intersection, multilingual obligation coverage, exact-digest attempt
+replay, schema-capacity and promotion-bound separation, exact marginal-coverage
+promotion order, conflicting duplicate-unit binding rejection, Pack-qualified
+Working Memory Lens selection, and ordered fragment merge
+rejection/preservation.
 FastEmbed and Codex inference are lazy and are not needed for repository unit
 tests.
 
@@ -157,8 +160,8 @@ The frozen lexical 500-record input has SHA-256
 Before model reranking, its 470 scored questions have
 `recall_all@50=0.974468`: 458 questions contain every gold session in the
 bounded candidate set and 12 contain none. This is just above the 0.97 target,
-so a complete, independently signed lexical-top-50 Luna comparison is running
-in parallel with semantic projection. Every fragment records
+so it justified the now-finished, independently signed lexical-top-50 Luna
+comparison described below. Every fragment records
 `lexical500-jsonl-sha256:<hash>` as `base_ranking_revision`; the merger rejects
 missing, different, or semantic/lexical mixed signatures. The candidate-bound
 ceiling is not a measured final score.
@@ -177,14 +180,50 @@ The pinned official script excluded 30 abstention records and reported:
 - `ndcg_any@10=0.9719`
 
 Only `ndcg_any@10` passes. This complete policy is rejected and is not the
-adoption result. Its failures motivated the independently signed, currently
-running 64-candidate full-space and 8,000-character comparison.
+adoption result. This historical merge also predates the now-required
+`temporal_partition_policy` signature, so the current merger would reject it
+even though its then-current signatures were uniform.
+
+## Rejected 64-candidate full-space comparison
+
+The independently signed 64-candidate, 8,000-character comparison finished as
+five 100-record fragments. An audit on 2026-08-09 verified 500 unique question
+IDs in exact dataset order, 470 scored questions, 30 abstentions, and exactly
+500 query requests. Aggregating the stored per-question session metrics gives:
+
+- `recall_all@5=0.940426`
+- `ndcg_any@5=0.966893`
+- `recall_all@10=0.963830`
+- `ndcg_any@10=0.970204`
+
+Only `ndcg_any@10` passes, so this policy also fails the quality gate. The
+fragment SHA-256 digests are:
+
+- `p000-099`: `059e83408eded082ae2fb7caceecd331e5219d70d69af7f36c8e9f3b3c06a5cc`
+- `p100-199`: `c8b6752913f9920bf6020bd8d8e703b3052bad39bd18a2c9299bc4059bd95af2`
+- `p200-299`: `f07f6f4af9af55a2bf41cc70522d17c696becada984468372986b0cfe8c3960b`
+- `p300-399`: `b2b6a8a18b45f5d4d7176a73eb242b71088f3e151b1f614f2e8f72ed9775198a`
+- `p400-499`: `92377810223d161563fc4c4d93afe850e7d5e497105db6aa8d319cc2a1689991`
+
+Their ordered byte concatenation is 513,981,070 bytes with SHA-256
+`52dce0abfb6cd0c5719df17f3d178e72257185e6e73099d6448f26456b451530`.
+It is not an accepted merged artifact. Every fragment lacks the now-required
+`temporal_partition_policy`, and the current merger fails closed with
+`Luna reranker signature is missing ['temporal_partition_policy']`. The cached
+attempts record Codex CLI 0.144.6 while the audited host has 0.147.0; exact
+provider-version replay therefore rejects them. A current-policy comparison
+requires new hosted-provider calls and remains unrun.
+
+The full operational measurement task also remains open. Existing Arctic
+measurements cover only a four-question diagnostic and one 20-question slice;
+there is no complete build/resume time, storage, or semantic query-latency
+report for all 500 questions.
 
 The safety audit occurred after the development slices below were produced.
 Every Luna artifact and metric listed below is therefore retained only as
 historical algorithm-development evidence and is superseded for acceptance;
-none may be replayed, merged, or cited as a current quality score. The complete
-500-record run is being regenerated from scratch under the no-tools policy.
+none may be replayed, merged, or cited as a current quality score. No fresh
+500-record hosted-provider run is currently in progress.
 
 The query planner receives only request key, question, and question date.
 Repeated plans for the fixed project and doctor
@@ -235,7 +274,7 @@ artifacts and all version/digest evidence must be retained. The policy remains
 experimental until an independently selected slice and the complete 500-row
 run demonstrate no regressions and every required metric is at least 0.97.
 
-The current aggregation policy uses prompt
+The former schema-v2 aggregation policy used prompt
 `luna-candidate-evidence-v7`, 50 candidates, two high-reasoning calls, one
 bounded retry, and question-only selection for `how many`, `how much`,
 `average`, or `total`. Repeat consensus is followed by
@@ -306,5 +345,143 @@ at 1.0000. Outputs and SHA-256 digests are:
 - `/tmp/longmemeval-data/kt-luna-all-next20-v7-graph-v3-repeat2-high.jsonl`:
   `dbd076cabb600df8f3f946b4ecdadad5cd1b399c985c1b7a9f26986a10849a4d`
 
-This freezes all-question activation for the full run. It still does not
-satisfy the complete 500-row gate by itself.
+This historically froze all-question activation for the v7 run. It is
+superseded by the schema-v3 obligation contract below and does not satisfy the
+complete 500-row gate by itself.
+
+## Multilingual opaque-obligation reranker contract
+
+On 2026-08-10 the current experimental reranker moved to prompt
+`luna-candidate-evidence-v8`, schema `luna-candidate-evidence-v3`, consensus
+`opaque-obligation-frame-consensus-v4`, and fusion
+`stable-obligation-coverage-v3`. The model now returns bounded opaque evidence
+obligations and binds each selected candidate/unit token to one or more of
+them. The executor no longer uses English cue extraction, stemming, event-key
+components, or TF-IDF source-memory expansion to infer additional candidates.
+
+The focused Python contract suite directly verifies Korean comparison evidence,
+Japanese set completion, marginal obligation-gain ordering, obligation-ID
+canonicalization, unknown-obligation rejection, original-rank fallback on
+repeated-frame disagreement or incomplete strength-filtered coverage, and
+absence of lexical expansion. It also verifies that the current `all` router
+admits Japanese and Korean questions while rejecting the retired English
+aggregation policy, plus exact schema-v3 attempt replay through final coverage
+fusion. The complete LongMemEval test suite passed 59 tests with:
+
+~~~text
+python3 -m unittest discover -s tools/longmemeval/tests -p 'test_*.py'
+Ran 59 tests
+OK
+~~~
+
+A live, label-free Korean comparison smoke used requested model
+`gpt-5.6-luna` through
+`codex-cli 0.147.0;policy=codex-json-no-tools-v1` with two high-reasoning
+calls. Both calls returned intent `temporal`, aggregation `ordered`, and two
+`temporal_anchor` obligations. Repeat consensus covered both obligations with
+supplied tokens `c001` and `c003`, reported status `accepted`, and produced
+rank `a,c,b`. This proves the multilingual schema and fail-closed consumer can
+execute through the hosted provider; it is a synthetic contract smoke and not
+benchmark-quality evidence.
+
+Existing v2 attempt caches do not contain obligations and intentionally fail
+the v3 schema/version replay check. Consequently the historical v7 benchmark
+scores above are not quality evidence for v8. A fresh schema-v3 provider run,
+followed by the pinned official evaluator, remains required before any quality
+or 0.97-gate claim.
+
+## Schema-v3 historical-failure diagnostic
+
+On 2026-08-10, schema v3 was run live only for the 28 scored questions whose
+historical schema-v2 full-space result had `recall_all@5=0`. The selection used
+prior metric output and is therefore explicitly development-only: no answer,
+answer-session ID, question type, or metric was passed into the reranker
+itself, but this targeted subset cannot be used as an unbiased quality gate.
+
+The input was the full-space candidate ranking
+`/tmp/longmemeval-data/kt-s-full-500-ingested-fullspace.jsonl`; the new 28-row
+output is `/tmp/longmemeval-data/kt-luna-v8-obligations-historical-fail28.jsonl`
+with SHA-256
+`a540e5b9ca91764e5e5b64be03d08859b4b241ea9306a3c8bc906ad503c4513e`.
+It used `gpt-5.6-luna`, 64 candidates, 8,000 supplied user-memory characters,
+two high-reasoning calls, one bounded retry, and minimum support strength one.
+
+Against the full-space input rank on this selected slice, v3 changed the
+metrics as follows:
+
+| Metric | Input rank | Schema v3 | Delta |
+|---|---:|---:|---:|
+| `recall_all@5` | 0.0000 | 0.0714 | +0.0714 |
+| `recall_all@10` | 0.3571 | 0.4286 | +0.0714 |
+| `ndcg_any@5` | 0.4348 | 0.5500 | +0.1152 |
+| `ndcg_any@10` | 0.5234 | 0.6127 | +0.0892 |
+
+Two questions recovered strict `recall_all@5` (`3c1045c8` and
+`gpt4_b4a80587`), and no selected question regressed in strict recall against
+the input rank. Fourteen runs were accepted; eleven preserved the input rank
+for an unstable obligation frame, two for incomplete coverage, and one for an
+empty consensus. The result is promising but far below evidence for the full
+500-question quality gate.
+
+## Schema v4 capacity contract slice
+
+On 2026-08-10 the experimental reranker moved to prompt
+`luna-candidate-evidence-v9`, schema `luna-candidate-evidence-v4`, consensus
+`opaque-obligation-frame-consensus-v5`, and fusion
+`stable-obligation-coverage-v4` to address the schema-v3 evidence-capacity
+diagnostic above. The change is contract-only and makes no hosted-provider call.
+
+The evidence-window bound and the obligation bound both rise from five to ten,
+so questions whose gold answer spans six sessions are now representable in the
+evidence window. Promotion remains bounded by a distinct `PROMOTED_TOP_K = 5`
+constant, so the benchmark's `recall_all@5` and `recall_all@10` output
+semantics are unchanged. A six-session question's top-five recall
+impossibility is therefore expressed explicitly through the capped promotion
+rather than hidden by a smaller evidence window.
+
+The schema, prompt, consensus, and fusion versions are bumped together as one
+signed revision. The replay match is keyed on `schema_version` and
+`prompt_version`, so every prior v8/v3 attempt cache is rejected before any
+provider call. The merger signs the evidence-item bound, obligation bound, and
+promotion bound in addition to the uniform v4/v9 policies, so old fragments or
+fragments with different capacities cannot be merged.
+
+Six focused tests cover the new contract without any provider call:
+`test_schema_v4_accepts_six_distinct_obligations`,
+`test_schema_v4_accepts_ten_evidence_items_and_obligations`,
+`test_schema_v4_still_rejects_eleven_obligations_and_evidence`,
+`test_promoted_top_k_still_limits_displayed_ranks_to_five`,
+`test_deterministic_tie_break_at_higher_capacity`, and
+`test_v3_evidence_cache_is_rejected_under_v4_schema`. Additional deterministic
+regressions prove that final ranking preserves marginal-coverage order and that
+the merger rejects mismatched evidence, obligation, or promotion bounds. The
+complete suite passed 70 tests:
+
+~~~text
+python3 -m unittest discover -s tools/longmemeval/tests -p 'test_*.py'
+Ran 70 tests
+OK
+~~~
+
+No quality, no-regression control, or adoption claim follows from this slice.
+A fresh v4/v9 hosted-provider run on the same 28-question development slice
+and on the frozen control slice remains required before experiment 1 can be
+marked complete.
+
+## Candidate-ingress and freshness hardening
+
+On 2026-08-11, `semantic_projection_is_writable_then_queryable` exercised the
+public semantic projection path against PostgreSQL and verified that invented
+unit bodies and unrelated Pack manifests are rejected. With two current source
+facets, projecting only one source failed without recording a semantic
+watermark; projecting the second exact source substring under the same
+projector, unit policy, and model allowed finalization. The storage unit test
+also proved that delimiter-colliding policy tuples produce distinct
+length-prefixed SHA-256 watermark identities.
+
+The ingress accepts caller-precomputed normalized embeddings under an exact
+versioned model identity. It source-binds their text and digests and freezes
+replay, but does not attest that a particular model runtime produced the
+vector. Such vectors remain disposable ranking inputs and cannot bypass
+PostgreSQL hard filters or create canonical knowledge. Model-runtime
+attestation would require a separate accepted trust contract.

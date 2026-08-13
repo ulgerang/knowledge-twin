@@ -10,7 +10,7 @@ Knowledge Twin is a domain-neutral temporal knowledge system for:
 - recursive organization, workspace, project, group, and component scopes
 - versioned relations across scopes and projects
 - provenance, source revisions, authority, and freshness
-- explainable hybrid retrieval over tags, lexical text, graph paths, embeddings, and ontology-aware constraints
+- explainable hybrid retrieval over tags, lexical text, graph paths, embeddings, declared typed constraints, and task-scoped candidate interpretations
 - optional domain packs for coding, fiction, and mixed projects
 
 The project is a new product boundary. It does not depend on OmniLiteDB libraries, daemon, storage, or recall. Useful ideas must be restated as project-owned contracts and implemented here without copying a source tree. GDC-specific meaning also remains outside the kernel.

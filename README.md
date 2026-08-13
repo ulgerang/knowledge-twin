@@ -30,11 +30,17 @@ revalidation, and Fast, Fresh, and AsOf consistency outcomes. A loopback-only
 HTTP API now exposes health, event append, and structured hybrid-query routes;
 it is installed on this host with a dedicated PostgreSQL 17 container managed
 by systemd. The source API also supports bounded atomic event batches,
-any-term natural-language FTS, and secret-safe query timing; the LongMemEval
-runner streams large datasets and can resume flushed JSONL output. Vector
-retrieval and specialized ontology/graph stores remain deferred. The
-10k-entity/20k-relation decision benchmark missed its latency targets; see
-`docs/decisions/0004-specialized-projection-benchmark.md`.
+any-term natural-language FTS, secret-safe query timing, restricted candidate
+projection ingress, and bounded read-only Working Memory. Disposable Evidence
+Slices, Referents, Claims, Lens coverage, typed-fact compatibility, and an
+experimental exact semantic lane are implemented without adding a canonical
+write path. The LongMemEval runner streams large datasets, resumes flushed
+JSONL output, and includes opt-in candidate-Claim and adaptive evidence
+experiments. Approximate or external vector retrieval and specialized
+ontology/graph stores remain deferred. The 10k-entity/20k-relation decision
+benchmark missed its latency targets; see
+`docs/decisions/0004-specialized-projection-benchmark.md`. Deploying these
+source changes to the installed service remains a separate operational action.
 
 ## Start Here
 
@@ -69,7 +75,11 @@ Implemented:
 Deferred rather than required for current acceptance:
 
 - production source reconciliation workers
-- vector, ontology-reasoning, and specialized graph read projections
+- automatic or learned Lens routing, schema induction, and Referent resolution
+- adoption of the experimental semantic policy until its complete quality and
+  operational gates pass
+- approximate/external vector, ontology-reasoning, and specialized graph read
+  projections
 
 Decision 0003 selects Rust 2024, SQLx 0.8.6, PostgreSQL 17, versioned SQL
 migrations, and isolated PostgreSQL integration tests. BDD evidence is mapped

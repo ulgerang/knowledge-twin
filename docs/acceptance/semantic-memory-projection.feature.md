@@ -10,6 +10,18 @@ Then memory unit IDs, input digests, vectors, and entity mappings are equivalent
 
 And canonical history is unchanged
 
+## Scenario: Bind semantic ingress to its Pack and canonical source
+
+Given a canonical string facet owned by one exact Pack and two current source entities
+
+When a projection submits invented unit text, an unrelated Pack manifest, or coverage for only one source
+
+Then invented text and the unrelated Pack are rejected
+
+And incomplete source coverage cannot advance the semantic freshness watermark
+
+And exact source substrings for both sources under one model and policy permit monotonic finalization
+
 ## Scenario: Revalidate semantic candidates
 
 Given semantically similar memories exist inside and outside a permitted scope
@@ -66,15 +78,25 @@ And each memory-unit token resolves to exact supplied source text
 
 And duplicate external corpus IDs retain distinct ranked occurrences
 
-And repeated evidence uses a versioned coherent-component-or-intersection policy before stable fusion
+And every accepted item references known opaque evidence obligations
 
-And a bounded source-memory graph expands a top-ranked session only when two accepted anchors agree
+And repeated calls agree on intent, aggregation, and obligation kinds before stable fusion
 
-And a stable full evidence set can remove only one uniquely isolated outlier
+And repeat-intersection evidence covers every required obligation after support filtering
+
+And coverage ordering uses obligation IDs, support, directness, and stable source rank without parsing the question language
 
 And mapped entity IDs pass final PostgreSQL revalidation
 
-And unknown or mismatched tokens, exhausted bounded retries, or empty consensus preserve the original rank
+And unknown or mismatched tokens, unstable frames, incomplete coverage, exhausted bounded retries, or empty consensus preserve the original rank
+
+## Scenario: Revalidate multilingual model-assisted evidence
+
+Given a question and supplied user memories are written in a non-English language supported by the hosted model
+
+When repeated model-assisted reranker calls return the same bounded opaque obligation frame
+
+Then the executor applies the same token validation, repeat intersection, coverage ordering, and fallback rules without language-specific cue or stemming tables
 
 ## Scenario: Pass the complete quality gate
 

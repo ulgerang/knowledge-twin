@@ -144,36 +144,35 @@ maximum session space after PostgreSQL revalidation. The candidate count is a
 merge signature field, so 50- and 64-candidate fragments cannot mix.
 
 Every supplied user-memory unit has a per-request opaque unit token nested
-under its candidate token. The model returns only candidate and unit tokens,
-bounded support strength, and normalized event keys. The consumer rejects
-unknown tokens and unit tokens that do not belong to the returned candidate;
-the unit token resolves to the exact supplied source text without trusting a
-model-generated quotation. Candidate tokens identify ranked occurrences, not
-external corpus IDs, so duplicate source IDs remain distinct through fusion.
-Multiple valid items for the same candidate are
-deterministically consolidated to one candidate without multiplying its rank
-weight. Accepted tokens are mapped back to entity IDs, revalidated against
-PostgreSQL, and fused with the original stable rank. Repeated calls first form
-a validated evidence union. A deterministic lexical graph removes question
-terms and generic collection vocabulary from normalized event keys, then may
-select a unique largest connected evidence component. When no unique coherent
-component of at least two candidates exists, only intersection membership is
-accepted. Event-key text cannot directly score or break ties. Provider failure
-or empty consensus leaves the original rank unchanged. A provider call may be
-retried only by an explicitly bounded policy; exhaustion still preserves the
-original rank.
+under its candidate token. Schema v4 makes the model return candidate and unit
+tokens, bounded support strength, and a bounded set of opaque evidence
+obligations. Each evidence item binds to one or more obligation IDs. The
+consumer rejects unknown obligations, unknown candidate tokens, and unit tokens
+that do not belong to the returned candidate; the unit token resolves to exact
+supplied source text without trusting a model-generated quotation. Candidate
+tokens identify ranked occurrences, not external corpus IDs, so duplicate
+source IDs remain distinct through fusion. Multiple valid items for the same
+candidate are deterministically consolidated without multiplying rank weight.
+The schema v4 evidence-window bound (ten evidence items and ten obligations)
+is deliberately larger than the displayed top-k promotion bound, so questions
+with more than five gold sessions become representable while the benchmark's
+`recall_all@5` and `recall_all@10` output semantics stay anchored by the
+separate promotion constant.
 
-After repeat consensus, a separate deterministic evidence-session graph uses
-only the already supplied user-memory text. It removes question and generic
-collection terms and computes TF-IDF similarity. A missing session can be
-added only when it is independently connected to at least two accepted model
-anchors and remains within the fixed top-15 expansion boundary; the promoted
-set remains bounded to five. Later candidates require direct model evidence.
-For a stable five-item
-model intersection only, a unique four-item connected component may remove
-the single isolated outlier. Variable repeat consensus is never pruned by this
-source-text rule. Graph additions remain disposable retrieval evidence and
-must pass the same final PostgreSQL revalidation as model-selected candidates.
+The executor does not parse question language. Repeated calls must agree on
+intent, aggregation, and the multiset of obligation kinds. Opaque IDs are
+canonicalized across calls, and only repeat-intersection candidate bindings can
+cover the canonical obligations. Stable evidence is ordered by marginal
+obligation coverage, support strength, directness, and source rank. If the
+frame differs, any required obligation is uncovered, or a configured strength
+threshold removes required coverage, the original rank is preserved. The old
+English-token stemming and TF-IDF expansion policy is disabled for schema v4;
+unselected candidates cannot be inferred by executor-side lexical rules. The
+v4 activation policy is `all`; the old English aggregation-cue router is not a
+supported v4 policy, so non-English questions reach the same model boundary.
+Provider retries remain explicitly bounded, and exhaustion preserves the input
+rank. Accepted tokens are mapped back to entity IDs and revalidated against
+PostgreSQL.
 The aggregation-only development policy matched count, amount, average, and
 total cues. Focused temporal and recommendation probes showed that this left
 required evidence below rank one. The frozen full-run policy therefore invokes
@@ -218,8 +217,9 @@ watermarks.
 - [Planner cost and latency] → call it once per question, keep aspect output
   bounded, cache by safe-input digest, and require an ablation benefit before
   full-run activation.
-- [Candidate reranker hallucination] → expose only opaque candidate tokens,
-  require an exact supplied excerpt, intersect repeated evidence membership,
-  revalidate entity eligibility, and preserve the original rank on failure.
+- [Candidate reranker hallucination] → expose only opaque candidate, unit, and
+  obligation tokens, require exact supplied source binding, intersect repeated
+  evidence membership, require complete obligation coverage, revalidate entity
+  eligibility, and preserve the original rank on failure or frame disagreement.
 - [Coverage policy hurts focused queries] → classify intent from query text,
   report the policy, and verify type-stratified regressions.

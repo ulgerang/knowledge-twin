@@ -17,12 +17,23 @@ Each Pack declares:
 - stable pack ID and semantic version
 - one or more namespace URIs
 - supported entity, event, relation, and state-facet types
+- optional namespaced fact predicates, roles, and bounded subtype/inverse rules
+- optional exact Lens declarations with source facets, output predicates,
+  input/output contracts, execution kind, and kernel-capped per-slice/per-batch
+  bounds; the complete declaration is fingerprinted for run/Claim matching
 - validation constraints
 - authority and promotion policy
 - ingest adapters
 - query vocabulary and lane policy
 - migrations
 - optional OKF profile
+
+One Pack/Lens ID/version natural key can register only one Lens-run declaration
+fingerprint globally across spaces and profiles. A competing Claim fingerprint
+may remain a distinguishable disposable row, but cannot borrow completeness or
+establish a second run. For the reserved typed-fact Lens, the fingerprint also
+binds the normalized fact-predicate and fact-role sets and the complete ordered
+inference-policy body, including rules and bounds.
 
 Example conceptual manifest:
 
@@ -76,8 +87,9 @@ serialization/version libraries only; it does not depend on PostgreSQL, SQLx,
 Protocol version 1 defines:
 
 - `PackManifest`: pack identity and semantic version, supported kernel range,
-  owned profiles and namespace prefixes, declared vocabulary, authority and
-  query policy IDs, and ordered migration declarations
+  owned profiles and namespace prefixes, declared vocabulary, optional bounded
+  fact policy and Lens contracts, authority and query policy IDs, and ordered
+  migration declarations
 - `PackEventSubmission`: protocol version, pack reference, and one validated
   domain-neutral kernel `EventEnvelope`
 - `PackQueryEnvelope`: protocol version, pack reference, request ID, target
@@ -91,6 +103,11 @@ An external adapter translates its product record into one or more
 contains no SQL, table, pool, transaction, or projection-store capability.
 Knowledge Twin validates both the Pack contract and the inner kernel envelope
 before the PostgreSQL authority layer commits it.
+
+Candidate projection sinks likewise require the exact manifest reference.
+Lens coverage identities and eligible source events are bound to its Pack ID
+and version; an event produced by another attached Pack cannot satisfy that
+coverage proof.
 
 Representative OpenSpec, external structure, Git, and test-report JSON files
 are compatibility fixtures. They are not adapters and do not introduce a
@@ -199,6 +216,6 @@ The kernel must reject an incompatible Pack rather than partially loading it.
 Domain Packs emit events and queries through the public protocol.
 
 - PostgreSQL commits canonical events and state.
-- Optional ontology or graph stores consume projections only.
+- Optional semantic, ontology, or graph stores consume projections only; declared Pack vocabulary does not require one.
 - A Pack cannot choose a second canonical database.
 - Projection candidates are revalidated against PostgreSQL before return.

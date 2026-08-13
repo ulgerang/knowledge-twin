@@ -64,25 +64,30 @@ memory-unit token must have been supplied under that candidate.
 
 Hosted model output is a disposable, digest-addressed projection. Invalid or
 unavailable output preserves the original lexical-semantic rank. Repeated
-evidence may be reduced by a versioned coherent-component-or-intersection
-policy. A bounded deterministic TF-IDF graph may recover a supplied candidate
-only when two accepted evidence anchors agree, or remove one isolated outlier
-from an otherwise connected stable five-item set. Provider retries are bounded,
-and exhaustion preserves the input rank. Mapped entity IDs still require the
-normal final PostgreSQL
+evidence uses a versioned opaque-obligation schema. The provider identifies
+independently necessary facts or event sides and binds them only to supplied
+candidate and unit tokens. The executor canonicalizes opaque IDs, requires
+stable intent/aggregation/obligation-kind frames across calls, intersects token
+bindings, and orders complete evidence by marginal obligation coverage. It does
+not interpret question language with cue lists, stemming, or a lexical
+expansion graph. Frame disagreement or incomplete coverage preserves the input
+rank. The current activation policy sends all questions through this optional
+boundary rather than recognizing English aggregation cues. Provider retries
+are bounded, and exhaustion preserves the input rank.
+Mapped entity IDs still require the normal final PostgreSQL
 permission, validity, profile, scope, provenance, and freshness revalidation.
 The reference comparison requests GPT-5.6 Luna through Codex; neither that
 model nor Codex is a kernel dependency.
 
 ## Query Goal
 
-Combine deterministic scope, time, authority, tags, lexical text, graph relations, optional vectors, and ontology constraints without letting a similarity score override hard security or validity rules.
+Combine deterministic scope, time, authority, tags, lexical text, graph relations, optional vectors, declared typed constraints, and task-scoped candidate interpretations without letting a similarity score override hard security or validity rules.
 
 ## Query Stages
 
 1. Parse the user or structured query.
 2. Resolve space, scope, permissions, time, and active-state hard filters.
-3. Apply Pack vocabulary and bounded ontology expansion.
+3. Apply Pack vocabulary and bounded type or concept expansion.
 4. Generate candidates from configured lanes.
 5. Normalize lane ranks and fuse candidates.
 6. apply authority, freshness, provenance, and conflict policy
@@ -100,15 +105,74 @@ Foundation lanes:
 Experimental gated lane:
 
 - exact semantic scoring over versioned PostgreSQL memory-unit embeddings
+- exact typed-fact compatibility scoring over source-bound candidate Claims
+  and Pack-declared bounded derivations
 
 Deferred lanes:
 
 - approximate vector similarity or an external vector store
-- specialized ontology or graph projection
-- advanced ontology reasoning
+- specialized semantic, ontology, or graph projection
+- general-purpose ontology reasoning
 - learned reranking
 
 All lanes read rebuildable projections.
+
+The typed-fact lane is not a canonical assertion query. It is a compatibility
+view over exact, versioned candidate Claims and selects them only after
+PostgreSQL eligibility resolution. It then revalidates the canonical source
+facet, turn/span digests, temporal boundary, derivation policy, and final
+entity. The first rule engine supports only Pack-declared namespaced subtype
+and inverse rules with fixed depth and output bounds. Arbitrary rules,
+cross-profile expansion, and automatic promotion are rejected.
+
+Fast and AsOf also recompute the sole shared Evidence Slice identity and typed
+Fact identity from normalized stored content. They require the exact source
+Pack/profile, collision-safe four-version generator, fixed input/output
+contracts, Lens digest, and derivation kind, depth, parent Fact, and rule. A
+well-formed 32-byte ID is insufficient by itself.
+
+Fact evidence is labeled `candidate_projection` and exposes candidate
+confidence. Fast reports the latest exact completed compatibility-Lens
+watermark for the source Pack and four-version fact generator, or zero when no
+such proof exists. AsOf clamps that watermark to the resolved ledger boundary.
+The first slice has no configured fact-projector catch-up hook, so a Fresh
+request that enables the Fact lane returns `FreshUnavailable` rather than
+claiming freshness after source reconciliation alone.
+
+### Public candidate-projection ingress
+
+Loopback candidate-projection endpoints accept Pack manifests plus structural
+slice/referent/claim indices and convert them into restricted PostgreSQL
+projection sinks. Storage hashes and Lens run identities are derived internally.
+They cannot append canonical events, assertions, or relations; malformed
+indices and undeclared Lens contracts fail before projection writes. The
+typed-fact compatibility Lens is reserved for its restricted deterministic
+writer and cannot be emitted through general Claim or public Lens-run/coverage
+ingress.
+
+### Bounded Working Memory
+
+Working Memory is a read-only response assembled from exact caller-selected
+Pack and Lens versions after PostgreSQL scope, profile, type, lifecycle, and
+temporal eligibility. Claims and runs must share the full Lens declaration
+digest. Both a Claim's evidence and any Referent endpoint's own backing slice
+must pass exact-Pack current or AsOf source, UTF-8 span, and digest
+revalidation. Ledger and SourceRevision boundaries use the same historical
+resolution path.
+
+Before admission, Working Memory recomputes Evidence Slice, Referent, generic
+Claim, and reserved typed-Fact identities from their exact fields and selected
+run contract. Generator and input/output contracts, evidence-link cardinality,
+and the reserved Lens/internal marker pairing must match exactly. Structurally
+valid but noncanonical rows are omitted before the result limit is consumed.
+
+Candidate scanning, returned Claims, serialized evidence, and elapsed time are
+bounded. Revalidation occurs before a Claim consumes the result limit, and the
+response reports deterministic `max_candidates`, `max_claims`, and
+`max_explanation_bytes` truncation reasons. The response itself is never
+persisted. Returned Claims identify their profile and exact Pack/Lens contract;
+Claim and Evidence Slice row boundaries remain visible separately from Lens
+completeness.
 
 ## Hard Filters
 
@@ -184,7 +248,7 @@ A result may include:
 
 Composite project queries return a watermark set for every source involved.
 
-An optional ontology projection reports both its PostgreSQL source watermark and its own projection watermark.
+Any optional semantic or graph projection reports both its PostgreSQL source watermark and its own projection watermark.
 
 ## Consistency Modes
 
@@ -222,11 +286,20 @@ Every query has bounded:
 - result count
 - graph depth
 - graph nodes and edges
-- ontology expansion
+- Pack-declared typed-vocabulary expansion
 - source reconciliations
 - explanation size
 
 Budget truncation must be visible in the result.
+
+Ceilings relevant to these evidence and typed-fact slices include 64 target
+profiles, 1,024 permitted scope roots, 16 selected Working Memory Lenses, 256
+UTF-8 bytes for `task_key`, 10,000
+candidates, 1,000 results or Working Memory Claims, Fact derivation depth 32,
+and 64 Evidence Slices per Claim. Lens per-slice/per-batch output and typed
+derived-output ceilings are 10,000. Pack declarations and requests may choose
+smaller bounds but cannot exceed these ceilings; invalid bounds are rejected
+before execution, while valid runtime exhaustion is reported as truncation.
 
 ## OKF and OpenSpec
 

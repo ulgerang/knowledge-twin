@@ -94,6 +94,52 @@ canonical event/assertion/relation write method. Deleting both tables loses no
 canonical data, and replay of one exact model revision with different vector
 bytes is rejected.
 
+The evidence/Claim change adds disposable Evidence Slice, Referent, Claim,
+link, and Lens-coverage projections. The typed-fact API is a compatibility
+writer and `typed_facts` view over Claims under its declared compatibility
+Lens, not a second fact table. Its restricted store validates the exact
+canonical string-facet event and UTF-8 source span, executes only Pack-declared
+versioned subtype and inverse rules, and exposes no canonical event, assertion,
+or relation mutation. Fast and AsOf fact queries reuse the normal PostgreSQL
+eligibility and final evidence paths. Deleting these projections loses no
+canonical data.
+
+Projection identities canonicalize JSON as PostgreSQL JSONB does, including
+object-key order independence and numeric equality such as `1 == 1.0`.
+Temporal identity uses UTC whole microseconds measured from PostgreSQL's
+2000-01-01 epoch; persisted timestamps use that round-trip value, and an
+interval that collapses at microsecond precision is rejected.
+
+Lens run identities and coverage are bound to the declaring Pack ID and
+version as well as the profile, Lens, generator, contracts, source facets, and
+captured boundary. Claims and runs share a canonical digest over the complete
+behavior-affecting Lens declaration, so a mutated declaration cannot borrow an
+older run. Matching facet events from another Pack cannot satisfy a run.
+For one `(pack_id, pack_version, lens_id, lens_version)` natural key, at most
+one Lens-run declaration digest may exist globally across spaces and profiles.
+A Claim with a competing digest can remain an orphaned disposable projection,
+but it cannot borrow completeness or create a competing run.
+Per-slice fan-out is enforced cumulatively under transaction locks, not merely
+within one batch. Evidence Slice and Claim rows retain the earliest identical replay
+boundary for AsOf eligibility; complete freshness is a separate, exact Lens
+run watermark. The reserved typed-fact Lens uses a collision-safe generator
+signature over projector, extraction, normalization, and rule-set versions,
+and its digest additionally binds normalized fact predicates and roles plus
+the complete ordered inference-policy body. Its restricted writer establishes
+the run contract before output writes. Once a source coverage row is recorded,
+that source's exact Fact-ID set, including an empty set, is frozen and only
+exact replay is accepted. Finalization requires the exact persisted
+Claim/Slice/link output set. General Claim and public Lens-run/coverage ingress
+cannot write the reserved Lens. A typed-only coverage proof stores the sorted
+exact Fact-ID set and protected Claim/Slice membership. Reads recompute run
+readiness rather than trusting the stored `complete` bit, so partial proof or
+projection loss cannot advertise complete freshness.
+
+Fast, AsOf, and Working Memory do not trust a 32-byte identifier by shape.
+They recompute applicable Evidence Slice, Referent, generic Claim, and reserved
+typed-Fact identities and require exact generator, input/output contract,
+declaration digest, evidence-link, and reserved marker agreement before return.
+
 ## Kernel Event Vocabulary
 
 Phase 1 implements only domain-neutral structural events:

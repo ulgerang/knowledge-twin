@@ -33,6 +33,37 @@ the full semantic path instead of silently returning no candidates.
   in-scope unit
 - **THEN** the out-of-scope entity is absent from candidates and final results
 
+### Requirement: Source-bound semantic projection ingress
+
+Semantic projection ingress SHALL require the supplied Pack manifest to
+declare the request profile and source facet, and the referenced canonical
+facet event SHALL match the exact Pack ID/version, space, profile, entity,
+facet, and ledger sequence. Every submitted unit body SHALL be a nonblank exact
+substring of that canonical string facet; storage SHALL derive and retain the
+source and unit digests internally. Caller-precomputed embeddings remain
+disposable, versioned candidate projections: they SHALL be finite,
+L2-normalized, dimension-consistent, and replay-stable for the exact unit and
+model identity, and SHALL NOT create canonical knowledge or bypass final hard
+filters.
+
+A semantic model/policy watermark SHALL advance only after every current
+matching source facet at the requested boundary has exact unit and embedding
+coverage for that projector, unit policy, provider, model, and revision.
+Incomplete coverage SHALL fail closed without a freshness watermark, and a
+later finalization SHALL NOT regress an existing watermark.
+
+#### Scenario: Invented text or an unrelated Pack is submitted
+
+- **WHEN** a semantic unit body is absent from its canonical source facet or the manifest does not own the referenced source event
+- **THEN** projection is rejected before the invalid unit can affect retrieval
+- **AND** no freshness watermark is advanced
+
+#### Scenario: One of two current sources is not projected
+
+- **WHEN** only one of two current matching source facets has exact unit and model coverage at the requested boundary
+- **THEN** finalization rejects the incomplete coverage
+- **AND** projecting the second source permits one monotonic profile watermark to be recorded
+
 #### Scenario: Semantic scoring uses a bounded PostgreSQL candidate gate
 
 - **WHEN** a versioned semantic candidate count is enabled
@@ -115,8 +146,8 @@ An enabled model-assisted candidate reranker SHALL receive only the question,
 question date, and a bounded set of already PostgreSQL-eligible user-memory
 snippets identified by per-request opaque tokens. It SHALL NOT receive real
 entity IDs, assistant-generated text, benchmark labels, or metric results. An
-activation policy SHALL be versioned and depend only on question text, never a
-benchmark question type or observed metric. An
+activation policy SHALL be versioned and either select every question or depend
+only on question text, never a benchmark question type or observed metric. An
 accepted evidence item SHALL reference a supplied opaque candidate token and a
 supplied opaque memory-unit token belonging to that candidate. The unit token
 SHALL resolve deterministically to exact supplied source text without trusting
@@ -124,48 +155,78 @@ a model-generated quotation. Candidate tokens SHALL identify ranked
 occurrences so repeated external corpus IDs cannot collapse distinct supplied
 sessions. Multiple valid items for one candidate SHALL be
 deterministically consolidated to one candidate and SHALL NOT multiply its
-rank weight. Unknown or mismatched tokens, invalid output, provider failure,
-and empty repeat consensus SHALL NOT change the original rank after any
-explicitly bounded provider retry is exhausted. Every accepted mapped entity
-SHALL pass final PostgreSQL revalidation.
+rank weight. The model SHALL express independently necessary evidence as
+bounded opaque obligations and bind every evidence item to one or more known
+obligation IDs. The executor SHALL compare only versioned intent, aggregation,
+obligation kinds, and supplied token bindings; it SHALL NOT parse the question
+with language-specific cue lists or stemming rules. Unknown or mismatched
+candidate, memory-unit, or obligation tokens, invalid output, provider failure,
+unstable repeated obligation frames, incomplete obligation coverage, and empty
+repeat consensus SHALL NOT change the original rank after any explicitly
+bounded provider retry is exhausted. Every accepted mapped entity SHALL pass
+final PostgreSQL revalidation.
 
 #### Scenario: Implicit support is recognized without trusting model text
 
 - **WHEN** an eligible user memory implies the requested role without sharing
   the question's exact predicate
-- **THEN** repeated reranker calls can identify its opaque candidate and
-  memory-unit tokens
-- **AND** only versioned repeat-consensus membership and bounded support
-  strength can influence fusion after final PostgreSQL revalidation
+- **THEN** repeated reranker calls can identify its opaque candidate,
+  memory-unit, and obligation tokens
+- **AND** only versioned repeat-consensus membership, obligation coverage, and
+  bounded support strength can influence fusion after final PostgreSQL
+  revalidation
 
-#### Scenario: Repeated evidence sets vary
+#### Scenario: Repeated obligation frames vary
 
-- **WHEN** repeated valid outputs contain a stable intersection plus additional
-  candidates
-- **THEN** a deterministic graph over normalized event keys may select the
-  unique largest connected component after removing question and generic
-  collection terms
-- **AND** when no unique component of at least two candidates exists, only the
-  intersection can influence fusion
+- **WHEN** repeated valid outputs disagree on intent, aggregation, or the
+  multiset of obligation kinds
+- **THEN** the original rank is preserved with visible unstable-frame status
+- **AND** model-generated event text cannot resolve the disagreement
 
-#### Scenario: Repeated evidence sessions are recovered conservatively
+#### Scenario: Stable obligations cover distributed evidence
 
-- **WHEN** repeat consensus accepts model-bound evidence anchors
-- **THEN** a deterministic TF-IDF graph over supplied user-memory text may add
-  a candidate only when it connects independently to at least two accepted
-  anchors after question and generic collection terms are removed and remains
-  inside the versioned expansion-rank boundary
-- **AND** a stable five-item intersection may remove only one isolated outlier
-  when the other four form the unique largest connected component
-- **AND** model and graph promotions together remain bounded to five and pass
-  final PostgreSQL revalidation
+- **WHEN** repeated outputs agree on an opaque obligation frame and on supplied
+  candidate-to-obligation bindings
+- **THEN** repeat-intersection evidence is ordered by deterministic marginal
+  obligation coverage, support strength, directness, and stable source rank
+- **AND** every required obligation must remain covered after the configured
+  support threshold or the original rank is preserved
+- **AND** no unselected candidate is added by language-specific lexical rules
 
-#### Scenario: The reranker hallucinates a candidate or memory unit
+#### Scenario: The question and memories are not English
 
-- **WHEN** model output contains an unknown candidate token or a memory-unit
-  token that was not supplied under that candidate
+- **WHEN** the hosted model returns a valid stable obligation frame for a
+  supported language
+- **THEN** the same schema validation, repeat consensus, coverage ordering, and
+  fallback rules apply without a language-specific parser in the executor
+
+#### Scenario: The reranker hallucinates a candidate, memory unit, or obligation
+
+- **WHEN** model output contains an unknown candidate token, a memory-unit
+  token that was not supplied under that candidate, or an unknown obligation ID
 - **THEN** that evidence item is rejected before entity mapping
 - **AND** it cannot create an assertion, relation, entity, or canonical event
+
+#### Scenario: Evidence-window capacity is separated from displayed top-k
+
+- **WHEN** the versioned schema, prompt, consensus, and fusion policies raise
+  the evidence-window and obligation bounds above the displayed top-k
+- **THEN** questions whose gold answer spans more sessions than the previous
+  window cap become representable in the evidence window
+- **AND** the displayed top-five and top-ten output semantics remain unchanged
+  because promotion is bounded by a separate top-k constant
+- **AND** a question that requires more sessions than the displayed top-five
+  cutoff can express all of its evidence in the window while its top-five
+  recall impossibility is reported explicitly rather than hidden
+
+#### Scenario: Schema version invalidates prior attempt caches
+
+- **WHEN** the schema, prompt, consensus, and fusion versions are bumped
+  together as one signed revision
+- **THEN** attempt caches recorded under a prior schema version cannot be
+  replayed as if they were current
+- **AND** the streaming merger rejects any fragment whose versioned signature
+  differs from the uniform current signature
 
 ### Requirement: Complete retrieval quality gate
 
